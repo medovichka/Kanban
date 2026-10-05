@@ -1,0 +1,17 @@
+/vendor
+/app/vendor
+
+/app/.phpunit.cache
+
+/logs/*
+/app/logs/*
+!/app/logs/.gitkeep
+
+*.sqlite
+*.sqlite3
+*.*journal
+
+.env
+
+*.log
+*.swp
