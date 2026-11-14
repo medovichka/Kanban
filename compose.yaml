@@ -1,0 +1,56 @@
+services:
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:${NGINX_PORT:-8080}:80"
+    volumes:
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./app:/var/www/html:ro
+    depends_on:
+      php:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/nginx-health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+
+  php:
+    image: php:8.5-fpm
+    environment:
+      APP_KEY: ${APP_KEY:-}
+      APP_METRICS_ENABLED: ${APP_METRICS_ENABLED:-0}
+      DB_DRIVER: ${DB_DRIVER:-sqlite}
+      DB_PATH: ${DB_PATH:-/var/www/html/db/database.sqlite3}
+    volumes:
+      - ./app:/var/www/html
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/zz-custom.ini:ro
+      - ./docker/php/www.conf:/usr/local/etc/php-fpm.d/www.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+
+  scheduler:
+    image: php:8.5-fpm
+    user: www-data
+    environment:
+      APP_KEY: ${APP_KEY:-}
+      APP_METRICS_ENABLED: ${APP_METRICS_ENABLED:-0}
+      DB_DRIVER: ${DB_DRIVER:-sqlite}
+      DB_PATH: ${DB_PATH:-/var/www/html/db/database.sqlite3}
+    working_dir: /var/www/html
+    volumes:
+      - ./app:/var/www/html
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/zz-custom.ini:ro
+      - ./docker/scheduler.sh:/usr/local/bin/scheduler.sh:ro
+    command: ["sh", "/usr/local/bin/scheduler.sh"]
+    depends_on:
+      php:
+        condition: service_healthy
+    restart: unless-stopped
