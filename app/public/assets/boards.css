@@ -1,0 +1,213 @@
+/*
+ * Только раскладка: позиционирование, размеры, отступы, выравнивание.
+ * Никакого оформления — цветов, фонов, скруглений, теней и шрифтов здесь нет.
+ */
+
+[hidden] {
+    display: none !important;
+}
+
+/* ——— Шапка страницы досок ——— */
+
+.boards__bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.boards__bar h1 {
+    margin: 0;
+}
+
+.boards__bar p {
+    margin: 0.25rem 0 0;
+}
+
+/* ——— Основная сетка: боковая панель + доска ——— */
+
+.boards__grid {
+    display: grid;
+    grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+    align-items: start;
+    gap: 1.5rem;
+}
+
+.boards__sidebar {
+    min-width: 0;
+    position: sticky;
+    top: 1rem;
+}
+
+.boards__sidebar h2 {
+    margin: 0 0 0.5rem;
+}
+
+/* ——— Список досок ——— */
+
+.board-list {
+    list-style: none;
+    margin: 0 0 0.5rem;
+    padding: 0;
+}
+
+.board-list__item {
+    margin-bottom: 0.25rem;
+}
+
+.board-list__button {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    width: 100%;
+    text-align: left;
+}
+
+.board-list__button [data-count] {
+    flex: none;
+}
+
+.board-list__button[aria-current="true"] {
+    font-weight: bold;
+    text-decoration: underline;
+}
+
+/* ——— Панель доски ——— */
+
+.board {
+    min-width: 0;
+    border-left: 1px solid;
+    padding-left: 1.25rem;
+}
+
+.board__head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.board__head h2 {
+    margin: 0;
+}
+
+.board__head p {
+    margin: 0.25rem 0 0;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+/* ——— Колонки: горизонтальная лента с прокруткой ——— */
+
+.columns {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.75rem;
+    /* подсказка, что лента колонок прокручивается по горизонтали */
+    scroll-snap-type: x proximity;
+}
+
+.column {
+    flex: 0 0 220px;
+    scroll-snap-align: start;
+    border: 1px solid;
+    padding: 0.5rem;
+}
+
+.column__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.column__title {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.column__actions {
+    display: flex;
+    flex: none;
+    gap: 0.2rem;
+}
+
+.column__actions button[disabled] {
+    cursor: default;
+}
+
+/* на широком экране помещается больше колонок — даём им слегка тянуться */
+@media (min-width: 1000px) {
+    .column {
+        flex: 1 1 200px;
+        min-width: 200px;
+    }
+}
+
+/* ——— Формы и диалоги ——— */
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-bottom: 0.5rem;
+}
+
+.dialog__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin: 1rem 0 0;
+    padding: 0;
+}
+
+dialog {
+    max-width: min(420px, calc(100vw - 2rem));
+}
+
+.form-error,
+.status.is-error {
+    font-weight: bold;
+}
+
+.form-error {
+    margin: 0.25rem 0 0;
+}
+
+.status {
+    min-height: 1.2em;
+    margin-top: 0.5rem;
+}
+
+/* ——— Узкий экран: панель доски уходит под список ——— */
+
+@media (max-width: 720px) {
+    .boards__grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .boards__sidebar {
+        position: static;
+    }
+
+    .board {
+        border-left: 0;
+        border-top: 1px solid;
+        padding-left: 0;
+        padding-top: 1rem;
+    }
+}
