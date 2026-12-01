@@ -139,6 +139,8 @@ $router->group(['prefix' => '/api', 'middleware' => [Authenticate::class], 'name
 | `GET/POST /login` | Вход: проверка пароля, новая сессия в БД |
 | `POST /logout` | Выход: сессия удаляется из БД, cookie стирается |
 | `GET/POST /dashboard` | Кабинет: мои сессии, «закрыть остальные» |
+| `GET /boards` | Фронтенд досок и колонок |
+| `GET /api/boards`, `/api/boards/{id}/columns` | API досок и колонок |
 | `GET /api/status` | JSON-статус: PHP, БД, таблица сессий (200/503) |
 | `GET /api/me` | JSON: кто я + CSRF-токен (401 без сессии) |
 | `GET /api/sessions` | JSON: мои активные сессии |
@@ -176,6 +178,46 @@ app/src/Http/Controllers/FrontendController.php  register/login/logout
 сообщения и старые значения в flash-сессию. Авторизация вынесена в
 `Authenticator` и работает поверх `SessionManager`; `InteractsWithSession`
 и middleware `Authenticate` используют его же.
+
+### API досок и колонок
+
+Все методы требуют авторизации (`Authenticate`), изменяющие — CSRF-токена
+(заголовок `X-CSRF-Token` или поле `_csrf`). Тело запросов — JSON
+(поддерживается и `application/x-www-form-urlencoded`).
+
+| Метод | Маршрут | Действие |
+|---|---|---|
+| GET | `/api/boards` | список досок пользователя |
+| POST | `/api/boards` | создать доску (`title`) |
+| POST | `/api/boards/{boardId}` | переименовать доску (`title`) |
+| POST | `/api/boards/{boardId}/delete` | удалить доску |
+| GET | `/api/boards/{boardId}/columns` | колонки доски |
+| POST | `/api/boards/{boardId}/columns` | создать колонку (`title`) |
+| POST | `/api/boards/{boardId}/columns/{columnId}` | переименовать колонку (`title`) |
+| POST | `/api/boards/{boardId}/columns/{columnId}/delete` | удалить колонку |
+| POST | `/api/boards/{boardId}/columns/positions` | задать позиции: `{"positions":{"column_id":0,...}}` |
+
+Ответы: `boards`, `board`, `board_columns`, `board_column`, `deleted`; ошибки —
+`validation_failed` (422), `board_not_found` / `board_column_not_found` (404),
+`unauthorized` (401).
+
+```
+app/src/Boards/BoardService.php       операции с досками и колонками, проверка владельца
+app/src/Models/Board.php              Eloquent-модель boards
+app/src/Models/BoardColumn.php        Eloquent-модель columns
+app/src/Http/Controllers/Api/BoardController.php
+app/src/Http/Requests/Boards/         CreateBoardRequest, UpdateBoardRequest,
+                                      CreateBoardColumnRequest, UpdateBoardColumnRequest
+app/src/Http/Controllers/BoardsPageController.php  страница /boards
+app/src/Http/Views/boards.php         разметка интерфейса
+app/public/assets/boards.css          стили
+app/public/assets/boards.js           клиентская логика (fetch + <dialog>)
+```
+
+Страница `/boards` — минимальный фронтенд: список досок, создание,
+переименование и удаление, колонки доски, переименование/удаление и
+перестановка колонок кнопками «←»/«→» с сохранением через
+`newOrdinalPositions`.
 
 ## Запуск
 
@@ -220,7 +262,8 @@ app/                 приложение (PSR-4 App\ → src/)
   db/migrations/     phinx-миграции (пользователи, борды… + sessions/session_data + cron_*)
   instrumentation/   метрики для Prometheus (no-op, если APP_METRICS_ENABLED != 1)
   public/            index.php (ядро), health.php, metrics.php (внутренний порт 8081)
-  src/               Bootstrap, Container, Cron, Database, Http, Models, Routing, Session, Auth, Mvc
+  src/               Bootstrap, Container, Cron, Database, Http, Models, Routing, Session, Auth, Mvc, Boards
+  public/assets/     boards.css, boards.js — фронтенд досок
   tests/smoke.php    самопроверка без зависимостей
 docker/              php/ (Dockerfile + apcu), nginx/ (в т. ч. status.conf :8081), scheduler.sh
 monitoring/          задание 2: Prometheus, rules, Alertmanager, blackbox, Grafana, runbooks

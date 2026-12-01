@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Auth\Authenticator;
 use App\Http\Controller;
 use App\Http\InteractsWithSession;
 use App\Http\Request;
@@ -36,7 +37,10 @@ final class FrontendController extends Controller
             return $this->registerForm();
         }
 
-        return $this->process(new RegisterRequest($request, $this->auth()), '/register');
+        return $this->process(
+            new RegisterRequest($request, $this->service(Authenticator::class)),
+            '/register',
+        );
     }
 
     public function login(Request $request): Response
@@ -45,12 +49,17 @@ final class FrontendController extends Controller
             return $this->loginForm();
         }
 
-        return $this->process(new LoginRequest($request, $this->auth()), '/login');
+        return $this->process(
+            new LoginRequest($request, $this->service(Authenticator::class)),
+            '/login',
+        );
     }
 
     public function logout(Request $request): Response
     {
-        return $this->reply((new LogoutRequest($request, $this->auth()))->execute());
+        return $this->reply(
+            (new LogoutRequest($request, $this->service(Authenticator::class)))->execute(),
+        );
     }
 
     private function registerForm(): Response
@@ -113,10 +122,7 @@ final class FrontendController extends Controller
             return $this->reply($request->execute());
         }
 
-        $old = array_intersect_key($request->values(), ['name' => true, 'email' => true]);
-        $session = $this->auth()->sessionOrStart($this->request)
-            ->flash('errors', $request->errors())
-            ->flash('old', $old);
+        $session = $request->failureSession();
 
         return $this->attachSession(Response::redirect($redirectTo), $session);
     }

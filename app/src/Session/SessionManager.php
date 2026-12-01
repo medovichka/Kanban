@@ -73,6 +73,11 @@ final class SessionManager
         return $this->driver->gc(time());
     }
 
+    public function refresh(Session $session): void
+    {
+        $this->driver->write($session->id, $session->userId, $session->toPayload(), $this->lifetime);
+    }
+
     public static function isValidId(string $id): bool
     {
         return preg_match('/^[A-Za-z0-9_-]{43}$/', $id) === 1;

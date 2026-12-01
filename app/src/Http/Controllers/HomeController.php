@@ -35,7 +35,7 @@ class HomeController extends Controller
         $counts = [];
 
         try {
-            $version = (string) Connection::pdo()->query('SELECT sqlite_version()')->fetchColumn();
+            $version = (string) Connection::capsule()->getConnection()->getPdo()->query('SELECT sqlite_version()')->fetchColumn();
             $tables = Connection::capsule()->getConnection()->getSchemaBuilder()->getTableListing();
             sort($tables);
 

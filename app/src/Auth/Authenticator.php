@@ -7,6 +7,7 @@ namespace App\Auth;
 use App\Http\Request;
 use App\Metrics;
 use App\Models\User;
+use App\Repository\UserRepository;
 use App\Session\Session;
 use App\Session\SessionManager;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -17,6 +18,7 @@ final class Authenticator
 {
     public function __construct(
         private readonly SessionManager $sessions,
+        private readonly UserRepository $users,
         private readonly Logger $logger,
     ) {
     }
@@ -46,7 +48,7 @@ final class Authenticator
             return null;
         }
 
-        return User::query()->find($session->userId);
+        return $this->users->find($session->userId);
     }
 
     public function check(Request $request): bool
@@ -62,7 +64,7 @@ final class Authenticator
     public function register(Request $request, string $name, string $email, string $password): AuthResult
     {
         try {
-            $user = User::create([
+            $user = $this->users->create([
                 'name' => $name,
                 'email' => $email,
                 'password' => password_hash($password, PASSWORD_DEFAULT),
@@ -82,7 +84,7 @@ final class Authenticator
 
     public function login(Request $request, string $email, string $password): AuthResult
     {
-        $user = User::query()->where('email', $email)->first();
+        $user = $this->users->findByEmail($email);
         $hash = $user?->password;
 
         if ($user === null || !is_string($hash) || !password_verify($password, $hash)) {

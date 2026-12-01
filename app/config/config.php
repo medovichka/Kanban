@@ -30,7 +30,4 @@ return [
         'channel'  => 'app',
     ],
 
-    'secrets' => [
-        'demo' => 'enc:h0f4l/h7fJHbfP8Sfj9dH9ov/cj/QbiGFkLbi98Fmegyk+i1AqKf',
-    ],
 ];

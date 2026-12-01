@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\BoardController;
 use App\Http\Controllers\Api\CronController;
 use App\Http\Controllers\Api\SessionController;
 use App\Http\Controllers\Api\StatusController;
+use App\Http\Controllers\BoardsPageController;
 use App\Http\Controllers\CronPanelController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FrontendController;
@@ -55,6 +57,11 @@ return static function (Router $router): void {
         'middleware' => [Authenticate::class],
     ]);
 
+    $router->add(['GET'], '/boards', BoardsPageController::class, [
+        'name' => 'boards.page',
+        'middleware' => [Authenticate::class],
+    ]);
+
     $router->group(['prefix' => '/api', 'name' => 'api.'], static function (Router $router): void {
         $router->add(['GET'], '/status', StatusController::class, ['name' => 'status']);
         $router->add(['GET'], '/cron', CronController::class, ['name' => 'cron']);
@@ -69,5 +76,45 @@ return static function (Router $router): void {
         $router->add(['GET'], '/sessions', SessionController::class, ['name' => 'sessions.index']);
         $router->add(['DELETE'], '/sessions/{id}', SessionController::class, ['name' => 'sessions.destroy']);
         $router->add(['POST'], '/sessions/destroy-all', SessionController::class, ['name' => 'sessions.destroy_all']);
+
+        $router->add(['GET'], '/boards', BoardController::class, [
+            'name' => 'boards.index',
+            'action' => 'boards',
+        ]);
+        $router->add(['GET'], '/boards/{boardId}/columns', BoardController::class, [
+            'name' => 'boards.columns.index',
+            'action' => 'boardColumns',
+        ]);
+
+        $router->group(['middleware' => [VerifyCsrfToken::class]], static function (Router $router): void {
+            $router->add(['POST'], '/boards', BoardController::class, [
+                'name' => 'boards.store',
+                'action' => 'createBoard',
+            ]);
+            $router->add(['POST'], '/boards/{boardId}', BoardController::class, [
+                'name' => 'boards.update',
+                'action' => 'editBoard',
+            ]);
+            $router->add(['POST'], '/boards/{boardId}/delete', BoardController::class, [
+                'name' => 'boards.destroy',
+                'action' => 'deleteBoard',
+            ]);
+            $router->add(['POST'], '/boards/{boardId}/columns/positions', BoardController::class, [
+                'name' => 'boards.columns.positions',
+                'action' => 'newOrdinalPositions',
+            ]);
+            $router->add(['POST'], '/boards/{boardId}/columns', BoardController::class, [
+                'name' => 'boards.columns.store',
+                'action' => 'createBoardColumn',
+            ]);
+            $router->add(['POST'], '/boards/{boardId}/columns/{columnId}', BoardController::class, [
+                'name' => 'boards.columns.update',
+                'action' => 'editBoardColumn',
+            ]);
+            $router->add(['POST'], '/boards/{boardId}/columns/{columnId}/delete', BoardController::class, [
+                'name' => 'boards.columns.destroy',
+                'action' => 'deleteBoardColumn',
+            ]);
+        });
     });
 };

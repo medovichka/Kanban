@@ -93,6 +93,11 @@ final class Session
         return (new DateTimeImmutable())->setTimestamp($this->expiresAt);
     }
 
+    public function toPayload(): array
+    {
+        return $this->payload;
+    }
+
     private function persist(array $payload): self
     {
         $this->driver->write($this->id, $this->userId, $payload, $this->lifetime);

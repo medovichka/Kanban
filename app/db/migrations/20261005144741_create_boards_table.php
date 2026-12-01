@@ -9,7 +9,7 @@ class CreateBoardsTable extends AbstractMigration
     public function change()
     {
         $table = $this->table('boards');
-        $table->addColumn('group_id', 'integer', ['signed' => false])
+        $table->addColumn('group_id', 'integer', ['signed' => false, 'null' => true])
               ->addColumn('user_id', 'integer', ['signed' => false])
               ->addColumn('title', 'string', ['limit' => 150])
               ->addColumn('created_at', 'datetime', ['default' => 'CURRENT_TIMESTAMP'])

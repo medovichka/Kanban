@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App;
 
+use App\Repository\UserRepository;
 use App\Session\ArraySessionDriver;
 use App\Session\DatabaseSessionDriver;
 use App\Session\SessionDriver;
@@ -176,6 +177,8 @@ final class Container
                 (string) Config::get('session.cookie', SessionManager::COOKIE),
             )
         );
+
+        $container->bind(UserRepository::class, UserRepository::class);
 
         $factories = Config::get('cron.factories', []);
         if (is_array($factories)) {

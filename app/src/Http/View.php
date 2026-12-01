@@ -6,7 +6,7 @@ namespace App\Http;
 
 final class View
 {
-    public static function page(string $title, string $body, string $appName = 'Kanban'): string
+    public static function page(string $title, string $body, string $appName = 'Kanban', string $head = ''): string
     {
         $escapedTitle = htmlspecialchars($title . ' — ' . $appName, ENT_QUOTES, 'UTF-8');
 
@@ -39,7 +39,7 @@ final class View
                     button, input[type=submit] { padding: 0.5rem 1.2rem; border: 0; border-radius: 4px; background: #2563eb; color: #fff; cursor: pointer; }
                     button:hover, input[type=submit]:hover { background: #1d4ed8; }
                     button.muted { background: #6b7280; }
-                </style>
+                </style>{$head}
             </head>
             <body>
             HTML
@@ -48,7 +48,7 @@ final class View
 
     public static function nav(?string $userName, ?string $csrfToken = null): string
     {
-        $links = '<a href="/">Главная</a><a href="/dashboard">Кабинет</a><a href="/cron/status">Cron</a>';
+        $links = '<a href="/">Главная</a><a href="/boards">Доски</a><a href="/dashboard">Кабинет</a><a href="/cron/status">Cron</a>';
 
         if ($userName === null) {
             return '<nav>' . $links . '<a href="/login">Вход</a><a href="/register">Регистрация</a></nav>';
@@ -61,5 +61,27 @@ final class View
         return '<nav>' . $links . '<span>Вы: ' . htmlspecialchars($userName, ENT_QUOTES, 'UTF-8') . '</span>'
             . '<form method="post" action="/logout" style="display:inline">' . $csrf
             . '<button class="muted" type="submit">Выйти</button></form></nav>';
+    }
+
+    public static function render(string $template, array $data = []): string
+    {
+        $file = __DIR__ . '/Views/' . $template . '.php';
+
+        if (!is_file($file)) {
+            throw new \RuntimeException('Шаблон не найден: ' . $template);
+        }
+
+        extract($data, EXTR_SKIP);
+        ob_start();
+
+        try {
+            require $file;
+
+            return (string) ob_get_clean();
+        } catch (\Throwable $e) {
+            ob_end_clean();
+
+            throw $e;
+        }
     }
 }

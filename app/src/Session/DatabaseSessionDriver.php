@@ -27,7 +27,26 @@ final class DatabaseSessionDriver implements SessionDriver
             ->where('data_key', 'session')
             ->value('data_value');
 
-        $payload = is_string($data) && $data !== '' ? @unserialize($data, ['allowed_classes' => false]) : [];
+        $session = is_string($data) && $data !== '' ? @unserialize($data, ['allowed_classes' => false]) : [];
+
+        if (!is_array($session)) {
+            $session = [];
+        }
+
+        $payload = ['session' => $session];
+
+        unset($session);
+
+        $flashes = self::table('session_data')
+            ->where('session_id', $id)
+            ->where('data_key', 'flashes')
+            ->value('data_value');
+
+        $flashes = is_string($flashes) && $flashes !== '' ? @unserialize($flashes, ['allowed_classes' => false]) : [];
+
+        if (is_array($flashes) && $flashes !== []) {
+            $payload['flashes'] = $flashes;
+        }
 
         return new SessionData(
             (string) $row->id,
@@ -43,13 +62,14 @@ final class DatabaseSessionDriver implements SessionDriver
         $now = time();
         $lifetime = max(60, $lifetime > 0 ? $lifetime : $this->defaultLifetime);
         $expiresAt = $now + $lifetime;
+        $sessionUserId = $userId > 0 ? $userId : null;
 
         $exists = self::table('sessions')->where('id', $id)->exists();
 
         if (!$exists) {
             self::table('sessions')->insert([
                 'id' => $id,
-                'user_id' => $userId,
+                'user_id' => $sessionUserId,
                 'ip_address' => self::clientIp(),
                 'user_agent' => self::userAgent(),
                 'created_at' => $now,
@@ -58,6 +78,7 @@ final class DatabaseSessionDriver implements SessionDriver
             ]);
         } else {
             self::table('sessions')->where('id', $id)->update([
+                'user_id' => $sessionUserId,
                 'last_activity_at' => $now,
                 'expires_at' => $expiresAt,
             ]);
