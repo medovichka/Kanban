@@ -18,7 +18,13 @@ services:
     restart: unless-stopped
 
   php:
-    image: php:8.5-fpm
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+    # APP_KEY не задан — entrypoint сгенерирует ключ в app/db/app.key.
     environment:
       APP_KEY: ${APP_KEY:-}
       APP_METRICS_ENABLED: ${APP_METRICS_ENABLED:-0}
@@ -37,7 +43,12 @@ services:
     restart: unless-stopped
 
   scheduler:
-    image: php:8.5-fpm
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
     user: www-data
     environment:
       APP_KEY: ${APP_KEY:-}
