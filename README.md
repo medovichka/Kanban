@@ -290,10 +290,13 @@ encrypt "пароль"` печатает строку `enc:...`, её можно
 `php config/secret.php check` проверяет, что ключ подходит к конфигу.
 
 ## Запуск
-## Запуск
 
 Образы не собираются: `compose.yaml` использует стоковые `php:8.5-fpm` и
 `nginx:alpine`. Поэтому зависимости, права и запуск готовятся один раз вручную.
+
+**`app/vendor/` в репозиторий не попадает** (см. `.gitignore`). После клона
+его нужно установить — без этого `public/index.php` падает на
+`require vendor/autoload.php`.
 
 ```bash
 cp .env.example .env          # необязательно: заполнить APP_KEY (php config/secret.php key)
@@ -313,6 +316,26 @@ docker compose up -d
 # 4. миграции
 docker compose exec php php bin/console migrate   # sessions, session_data, cron_runs, cron_locks
 ```
+
+### Развёртывание на другом сервере (например, по SSH)
+
+Шаги те же, но Composer запускается **разовым контейнером на том же сервере** —
+удобно, когда в контейнере `php` нет Composer или Docker недоступен локально:
+
+```bash
+git clone <репозиторий> && cd <каталог>
+cp .env.example .env
+php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'   # сгенерировать ключ → в APP_KEY
+
+docker run --rm -v "$PWD/app:/app" -w /app composer:2 install \
+  --no-interaction --prefer-dist
+
+docker compose up -d
+docker compose exec php php bin/console migrate
+```
+
+Проброс порта с машины в браузер: `ssh -L 8080:localhost:8080 user@сервер`,
+затем открыть http://127.0.0.1:8080/.
 
 `www.conf` монтируется в `/usr/local/etc/php-fpm.d/www.conf`, поэтому порт 9000
 и `clear_env = no` заданы там же, что и раньше.
