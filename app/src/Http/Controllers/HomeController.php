@@ -12,6 +12,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Http\View;
 use App\Models\User;
+use App\Session\Session;
 use App\Session\SessionManager;
 
 class HomeController extends Controller
@@ -63,40 +64,62 @@ class HomeController extends Controller
             $body .= '<p class="notice notice-error">БД недоступна: ' . $this->h($dbError) . '</p>';
         }
 
-        $body .= '<dl>'
+        $body .= '<div class="home">'
+            . $this->environmentSection($session, $dbError, $version)
+            . $this->usersSection($users)
+            . $this->tablesSection($tables, $counts)
+            . '</div>';
+
+        return $this->view(View::page('Главная', $body));
+    }
+
+    private function environmentSection(?Session $session, ?string $dbError, ?string $version): string
+    {
+        return '<section>'
+            . '<h2>Окружение</h2>'
+            . '<dl>'
             . '<dt>Версия PHP</dt><dd>' . $this->h(PHP_VERSION) . '</dd>'
             . '<dt>pdo_sqlite</dt><dd class="' . (extension_loaded('pdo_sqlite') ? 'ok' : 'fail') . '">'
             . (extension_loaded('pdo_sqlite') ? 'подключено' : 'отсутствует') . '</dd>'
             . '<dt>Хост</dt><dd>' . $this->h((string) gethostname()) . '</dd>'
             . '<dt>БД</dt><dd class="' . ($dbError === null ? 'ok' : 'fail') . '">'
-            . ($dbError === null ? 'SQLite ' . $this->h($version) : 'ошибка') . '</dd>'
+            . ($dbError === null ? 'SQLite ' . $this->h((string) $version) : 'ошибка') . '</dd>'
             . '<dt>Драйвер сессий</dt><dd>' . $this->h($this->sessions()->driver()->name()) . '</dd>'
             . '<dt>Текущая сессия</dt><dd>' . ($session === null
                 ? 'нет — <a href="/login">войти</a> или <a href="/register">зарегистрироваться</a>'
                 : $this->h(substr($session->id, 0, 12)) . '…, истекает ' . $this->h($session->expiresAtDate()->format('Y-m-d H:i')))
             . '</dd>'
-            . '</dl>';
+            . '</dl>'
+            . '</section>';
+    }
 
-        $body .= '<h2>Пользователи</h2>';
+    private function usersSection(array $users): string
+    {
+        $body = '<section><h2>Пользователи</h2>';
+
         if ($users === []) {
-            $body .= '<p>Нет данных (таблица пуста или БД недоступна).</p>';
-        } else {
-            $body .= '<table><tr><th>id</th><th>имя</th><th>email</th><th>создан</th></tr>';
-            foreach ($users as $row) {
-                $body .= '<tr><td>' . $this->h((string) $row->id) . '</td>'
-                    . '<td>' . $this->h((string) $row->name) . '</td>'
-                    . '<td>' . $this->h((string) $row->email) . '</td>'
-                    . '<td>' . $this->h((string) $row->created_at) . '</td></tr>';
-            }
-            $body .= '</table>';
+            return $body . '<p>Нет данных (таблица пуста или БД недоступна).</p></section>';
         }
 
-        $body .= '<h2>Таблицы в БД</h2><table><tr><th>таблица</th><th>строк</th></tr>';
+        $body .= '<table><tr><th>id</th><th>имя</th><th>email</th><th>создан</th></tr>';
+        foreach ($users as $row) {
+            $body .= '<tr><td>' . $this->h((string) $row->id) . '</td>'
+                . '<td>' . $this->h((string) $row->name) . '</td>'
+                . '<td>' . $this->h((string) $row->email) . '</td>'
+                . '<td>' . $this->h((string) $row->created_at) . '</td></tr>';
+        }
+
+        return $body . '</table></section>';
+    }
+
+    private function tablesSection(array $tables, array $counts): string
+    {
+        $body = '<section><h2>Таблицы в БД</h2><table><tr><th>таблица</th><th>строк</th></tr>';
+
         foreach ($tables as $table) {
             $body .= '<tr><td>' . $this->h($table) . '</td><td>' . $this->h((string) ($counts[$table] ?? 0)) . '</td></tr>';
         }
-        $body .= '</table>';
 
-        return $this->view(View::page('Главная', $body));
+        return $body . '</table></section>';
     }
 }

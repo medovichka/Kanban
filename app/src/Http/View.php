@@ -45,6 +45,17 @@ final class View
                     ul { margin: 0.5rem 0 1rem; padding-left: 1.5rem; }
 
                     .notice { border: 1px solid; padding: 0.4rem 0.6rem; margin: 0.75rem 0; }
+
+                    /* Главная: диагностика в колонках, а не простыня на всю ширину */
+                    h2 { break-after: avoid; }
+                    table { break-inside: avoid; }
+
+                    @media (min-width: 40rem) {
+                        .home { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.5rem; align-items: start; }
+                        .home > section { min-width: 0; }
+                        .home > section:first-child,
+                        .home > section:last-child { grid-column: 1 / -1; }
+                    }
                 </style>{$head}
             </head>
             <body>
