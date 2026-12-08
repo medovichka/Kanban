@@ -15,3 +15,6 @@
 
 *.log
 *.swp
+
+# ключ, сгенерированный entrypoint в докере
+/app/db/app.key

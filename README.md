@@ -291,69 +291,52 @@ encrypt "пароль"` печатает строку `enc:...`, её можно
 
 ## Запуск
 
-Образы не собираются: `compose.yaml` использует стоковые `php:8.5-fpm` и
-`nginx:alpine`. Поэтому зависимости, права и запуск готовятся один раз вручную.
-
-**`app/vendor/` в репозиторий не попадает** (см. `.gitignore`). После клона
-его нужно установить — без этого `public/index.php` падает на
-`require vendor/autoload.php`.
-
 ```bash
-cp .env.example .env          # необязательно: заполнить APP_KEY (php config/secret.php key)
-
-# 1. каталоги БД и логов, доступные www-data из контейнера
-mkdir -p app/db app/db/seeds app/logs
-chmod -R a+rX app
-chmod -R 777 app/db app/logs
-
-# 2. composer-зависимости (--ignore-platform-req=php, т.к. локальный PHP может отличаться)
-docker run --rm -v "$PWD/app:/app" -w /app composer:2 install \
-  --no-interaction --prefer-dist --ignore-platform-req=php
-
-# 3. запуск
-docker compose up -d
-
-# 4. миграции
-docker compose exec php php bin/console migrate   # sessions, session_data, cron_runs, cron_locks
+docker compose up -d --build
 ```
 
-### Развёртывание на другом сервере (например, по SSH)
+Всё остальное делается само. Сервис `php` собирается из
+`docker/php/Dockerfile` (PHP 8.5-fpm + `pdo_sqlite`, `intl`, `zip`, `apcu`),
+а `docker/php/entrypoint.sh` при первом старте:
 
-Шаги те же, но Composer запускается **разовым контейнером на том же сервере** —
-удобно, когда в контейнере `php` нет Composer или Docker недоступен локально:
+1. ставит `composer install`, если нет `app/vendor/autoload.php`;
+2. генерирует `APP_KEY` в `app/db/app.key`, если он не задан в `.env`
+   (ключ переживает пересоздание контейнера);
+3. применяет миграции (`php bin/console migrate` — только непримененные);
+4. передаёт управление в `php-fpm`.
+
+Сервис `scheduler` раз в минуту делает `php bin/cron.php --tick`; он же дожидается
+зависимостей и читает ключ из `app/db/app.key`.
+
+Приложение — http://127.0.0.1:8080/. Если открывать с удалённого сервера:
 
 ```bash
-git clone <репозиторий> && cd <каталог>
-cp .env.example .env
-php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'   # сгенерировать ключ → в APP_KEY
-
-docker run --rm -v "$PWD/app:/app" -w /app composer:2 install \
-  --no-interaction --prefer-dist
-
-docker compose up -d
-docker compose exec php php bin/console migrate
+ssh -L 8080:localhost:8080 user@сервер   # в другом терминале
 ```
 
-Проброс порта с машины в браузер: `ssh -L 8080:localhost:8080 user@сервер`,
-затем открыть http://127.0.0.1:8080/.
+### Переменные окружения
 
-`www.conf` монтируется в `/usr/local/etc/php-fpm.d/www.conf`, поэтому порт 9000
-и `clear_env = no` заданы там же, что и раньше.
+Всё необязательное: без `.env` используется SQLite и сгенерированный ключ.
 
-**Ограничение стокового образа.** В `php:8.5-fpm` нет `pdo_sqlite`, а `composer.json`
-требует `ext-pdo_sqlite` — установка зависимостей проходит только с
-`--ignore-platform-req=php`. Кроме того, в стоковом образе нет `apcu`
-(из-за этого `APP_METRICS_ENABLED=1` и стек `compose.monitoring.yaml`
-работать не будут) и `intl`/`zip`, которые раньше ставились в `docker/php/Dockerfile`.
-Для полноценного запуска и мониторинга нужен образ со своими расширениями.
+| Переменная | Назначение |
+|---|---|
+| `NGINX_PORT` | порт на 127.0.0.1 (по умолчанию 8080) |
+| `APP_KEY` | base64 от 32 байт; пусто — ключ сгенерируется в `app/db/app.key` |
+| `APP_METRICS_ENABLED` | `1` включает `/metrics.php` (вместе с `compose.monitoring.yaml`) |
+| `DB_DRIVER`, `DB_PATH` | `sqlite` (по умолчанию) и путь к файлу БД |
+| `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | серверные драйверы |
 
-Приложение — http://127.0.0.1:8080/, метрики (только вместе с
-`compose.monitoring.yaml`) — http://127.0.0.1:3000/ и http://127.0.0.1:9090/.
+Любое значение конфига можно хранить зашифрованным: `php config/secret.php
+encrypt "пароль"` печатает строку `enc:...`, её можно вставить вместо
+`getenv(...)`. При загрузке такие значения расшифровываются
+(`App\Config::load()`). `php config/secret.php check` проверяет, что ключ
+подходит к конфигу.
 
-Кроме этого в `compose.yaml` есть сервис `scheduler` — тот же образ php, который
-раз в минуту запускает `php bin/cron.php --tick`. Метрики приложения (`/metrics.php`,
-`APP_METRICS_ENABLED`) включаются только вместе с `compose.monitoring.yaml`
-(задание 2); без него приложение работает как раньше, а `/metrics.php` отвечает 503.
+### Мониторинг
+
+```bash
+docker compose -f compose.yaml -f compose.monitoring.yaml up -d --build
+```
 
 ## Что проверено без запуска контейнеров
 
@@ -398,8 +381,10 @@ app/                 приложение (PSR-4 App\ → src/)
   tests/             PHPUnit: bootstrap.php, DatabaseTestCase.php, Unit/, Integration/
   tests/smoke.php    сквозная самопроверка HTTP-слоя
   phpunit.xml        конфигурация PHPUnit (юнит и интеграционные наборы)
-docker/              php/ (php.ini, www.conf, monitoring.ini), nginx/ (в т. ч. status.conf :8081), scheduler.sh
-                     Образы стоковые (nginx:alpine, php:8.5-fpm), своих Dockerfile/entrypoint нет
+docker/              php/ (Dockerfile, entrypoint.sh, php.ini, www.conf, monitoring.ini),
+                     nginx/ (в т. ч. status.conf :8081), scheduler.sh
+                     php — свой Dockerfile (расширения + composer) и entrypoint.sh:
+                     зависимости, ключ и миграции при старте; nginx — стоковый
 monitoring/          задание 2: Prometheus, rules, Alertmanager, blackbox, Grafana, runbooks
 compose.yaml         nginx, php, scheduler
 compose.monitoring.yaml  задание 2: Prometheus, Grafana, Alertmanager, Mailpit, экспортеры, cAdvisor
