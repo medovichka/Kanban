@@ -1,3 +1,19 @@
+/*
+ * Данные страницы досок живут в одном сторе (./store.js): ответы сервера
+ * раскладываются по состоянию, а интерфейс перерисовывается подпиской на
+ * dispatch. Поэтому у доски и её колонок нет вторых копий, которые надо
+ * вручную синхронизировать после каждого изменения.
+ */
+import {
+    createStore,
+    reducer,
+    initialState,
+    selectedBoard,
+    selectedColumns,
+    selectedColumnsKnown,
+    columnCount,
+} from './store.js';
+
 (() => {
     const app = document.querySelector('[data-boards-app]');
 
@@ -33,9 +49,13 @@
     const boardTemplate = document.querySelector('[data-board-item-template]');
     const columnTemplate = document.querySelector('[data-column-item-template]');
 
-    let boards = [];
-    let columns = [];
-    let boardId = null;
+    const store = createStore(reducer, {
+        ...initialState,
+        boardId: requestedBoardId(),
+    });
+
+    const state = () => store.getState();
+
     let boardMode = 'create';
     let editingColumnId = null;
     let statusTimer = null;
@@ -48,8 +68,6 @@
             this.errors = errors;
         }
     }
-
-    const currentBoard = () => boards.find((board) => board.id === boardId) || null;
 
     const messageOf = (error) => (error instanceof ApiError ? error.message : 'Не удалось связаться с сервером.');
 
@@ -94,16 +112,20 @@
         return data;
     }
 
+    function requestedBoardId() {
+        const requested = Number(new URLSearchParams(location.search).get('board'));
+
+        return Number.isInteger(requested) && requested > 0 ? requested : null;
+    }
+
     function setStatus(message, kind = '') {
-        status.textContent = message;
-        status.className = 'status' + (kind === '' ? '' : ' is-' + kind);
+        store.dispatch({ type: 'status/set', message, kind });
 
         window.clearTimeout(statusTimer);
 
         if (message !== '') {
             statusTimer = window.setTimeout(() => {
-                status.textContent = '';
-                status.className = 'status';
+                store.dispatch({ type: 'status/set', message: '' });
             }, 4500);
         }
     }
@@ -136,169 +158,167 @@
     function updateUrl() {
         const url = new URL(location.href);
 
-        if (boardId === null) {
+        if (state().boardId === null) {
             url.searchParams.delete('board');
         } else {
-            url.searchParams.set('board', String(boardId));
+            url.searchParams.set('board', String(state().boardId));
         }
 
         history.replaceState(null, '', url);
     }
 
-    function showEmptyBoard() {
-        boardEmpty.hidden = false;
-        boardContent.hidden = true;
-        boardTitle.textContent = '';
-        boardMeta.textContent = '';
-        columnsContainer.replaceChildren();
-        columnsEmpty.hidden = true;
-    }
+    /* ——— Рендер: чистая функция от состояния ——— */
 
     function renderBoards() {
+        const activeId = document.activeElement?.closest?.('[data-board-id]')?.dataset.boardId ?? null;
         boardList.replaceChildren();
 
-        for (const board of boards) {
+        for (const board of state().boards) {
             const item = boardTemplate.content.firstElementChild.cloneNode(true);
             const button = item.querySelector('button');
-            const count = item.querySelector('[data-count]');
 
             item.querySelector('[data-title]').textContent = board.title;
-            count.textContent = String(board.columns_count ?? 0);
+            item.querySelector('[data-count]').textContent = String(columnCount(state(), board));
             button.dataset.boardId = String(board.id);
+            button.setAttribute('aria-current', String(board.id === state().boardId));
             boardList.append(item);
         }
 
-        boardsEmpty.hidden = boards.length > 0;
-        syncBoardSelection();
-    }
+        boardsEmpty.hidden = state().boards.length > 0;
 
-    function syncBoardSelection() {
-        for (const button of boardList.querySelectorAll('[data-board-id]')) {
-            if (Number(button.dataset.boardId) === boardId) {
-                button.setAttribute('aria-current', 'true');
-            } else {
-                button.removeAttribute('aria-current');
-            }
+        if (activeId !== null && boardList.querySelector('[data-board-id="' + activeId + '"]') !== null) {
+            boardList.querySelector('[data-board-id="' + activeId + '"]').focus();
         }
     }
 
     function renderBoard() {
-        const board = currentBoard();
+        const board = selectedBoard(state());
+
+        boardEmpty.hidden = board !== null;
+        boardContent.hidden = board === null;
 
         if (board === null) {
-            showEmptyBoard();
+            boardTitle.textContent = '';
+            boardMeta.textContent = '';
 
             return;
         }
 
-        boardEmpty.hidden = true;
-        boardContent.hidden = false;
+        const columns = selectedColumns(state());
+
         boardTitle.textContent = board.title;
-        boardMeta.textContent = columns.length + ' ' + columnWord(columns.length);
+
+        if (selectedColumnsKnown(state())) {
+            boardMeta.textContent = columns.length + ' ' + columnWord(columns.length);
+        } else {
+            boardMeta.textContent = '';
+        }
     }
 
     function renderColumns() {
-        columnsContainer.replaceChildren();
-        columnsEmpty.hidden = columns.length > 0;
+        // Перерисовка заменяет узлы, поэтому запоминаем фокус внутри колонок:
+        // доска пересобирается после каждого dispatch, в том числе после сервера.
+        const focused = document.activeElement?.closest?.('[data-column-id] button') ?? null;
+        const focusKey = focused === null
+            ? null
+            : {
+                columnId: focused.closest('[data-column-id]').dataset.columnId,
+                label: focused.getAttribute('aria-label'),
+            };
 
-        columns.forEach((column) => {
+        const columns = selectedColumns(state());
+
+        columnsContainer.replaceChildren();
+        columnsEmpty.hidden = !selectedColumnsKnown(state()) || columns.length > 0;
+
+        columns.forEach((column, index) => {
             const item = columnTemplate.content.firstElementChild.cloneNode(true);
 
             item.dataset.columnId = String(column.id);
             item.querySelector('[data-title]').textContent = column.title;
+            item.querySelector('[data-move="left"]').disabled = index === 0;
+            item.querySelector('[data-move="right"]').disabled = index === columns.length - 1;
             columnsContainer.append(item);
         });
 
-        syncColumnControls();
-    }
+        if (focusKey !== null) {
+            const item = columnsContainer.querySelector('[data-column-id="' + focusKey.columnId + '"]');
+            const buttons = item === null ? [] : [...item.querySelectorAll('button')];
 
-    function syncColumnControls() {
-        const nodes = [...columnsContainer.children];
-        const last = nodes.length - 1;
-
-        nodes.forEach((node, index) => {
-            const left = node.querySelector('[data-move="left"]');
-            const right = node.querySelector('[data-move="right"]');
-
-            left.disabled = index === 0;
-            right.disabled = index === last;
-        });
-    }
-
-    function reorderColumnNodes() {
-        const nodes = new Map(
-            [...columnsContainer.children].map((node) => [Number(node.dataset.columnId), node]),
-        );
-        const move = Object.hasOwn(Element.prototype, 'moveBefore')
-            ? (node) => columnsContainer.moveBefore(node, null)
-            : (node) => columnsContainer.append(node);
-
-        for (const column of columns) {
-            const node = nodes.get(column.id);
-
-            if (node === undefined) {
-                continue;
-            }
-
-            node.querySelector('[data-title]').textContent = column.title;
-            move(node);
+            (buttons.find((button) => button.getAttribute('aria-label') === focusKey.label && !button.disabled)
+                ?? buttons.find((button) => !button.disabled))?.focus();
         }
-
-        syncColumnControls();
     }
+
+    function renderStatus() {
+        const current = state().status;
+
+        status.textContent = current?.message ?? '';
+        status.className = 'status' + (current === null || current.kind === '' ? '' : ' is-' + current.kind);
+    }
+
+    function render() {
+        renderBoards();
+        renderBoard();
+        renderColumns();
+        renderStatus();
+    }
+
+    store.subscribe(render);
+
+    // Адрес следует за состоянием: выбранная доска всегда и в сторе, и в URL.
+    let urlBoardId = state().boardId;
+    store.subscribe(() => {
+        if (state().boardId !== urlBoardId) {
+            urlBoardId = state().boardId;
+            updateUrl();
+        }
+    });
+
+    /* ——— Загрузка данных ——— */
 
     async function loadBoards() {
         const data = await api('/boards');
-        boards = Array.isArray(data?.boards) ? data.boards : [];
+        const boards = Array.isArray(data?.boards) ? data.boards : [];
 
-        if (boardId !== null && !boards.some((board) => board.id === boardId)) {
-            boardId = null;
-            updateUrl();
-        }
-
-        renderBoards();
+        store.dispatch({ type: 'boards/loaded', boards });
     }
 
-    async function loadColumns(focusColumnId = null) {
+    // Колонки кладутся в кэш по id доски: у выбранной доски счётчик берётся
+    // из этого же кэша, поэтому после изменений хватает одного запроса.
+    async function loadColumns(boardId = state().boardId, focusColumnId = null) {
         if (boardId === null) {
-            columns = [];
-            showEmptyBoard();
-
             return;
         }
 
         const data = await api('/boards/' + boardId + '/columns');
-        columns = Array.isArray(data?.board_columns) ? data.board_columns : [];
-        renderBoard();
-        renderColumns();
+
+        if (state().boardId !== boardId) {
+            return;
+        }
+
+        store.dispatch({
+            type: 'columns/loaded',
+            boardId,
+            columns: Array.isArray(data?.board_columns) ? data.board_columns : [],
+        });
 
         if (focusColumnId !== null) {
-            const button = columnsContainer.querySelector(
-                '[data-column-id="' + focusColumnId + '"] [data-edit-column]',
-            );
-
-            button?.focus();
+            columnsContainer
+                .querySelector('[data-column-id="' + focusColumnId + '"] [data-edit-column]')
+                ?.focus();
         }
     }
 
-    async function selectBoard(id, pushUrl = true) {
-        boardId = id;
-
-        if (pushUrl) {
-            updateUrl();
-        }
-
-        syncBoardSelection();
+    async function selectBoard(boardId) {
+        store.dispatch({ type: 'board/selected', boardId });
 
         try {
-            await loadColumns();
+            await loadColumns(boardId);
         } catch (error) {
             if (error instanceof ApiError && error.status === 404) {
-                boardId = null;
-                columns = [];
-                updateUrl();
+                store.dispatch({ type: 'board/selected', boardId: null });
                 await loadBoards();
-                showEmptyBoard();
                 setStatus('Доска не найдена.', 'error');
 
                 return;
@@ -307,6 +327,8 @@
             setStatus(messageOf(error), 'error');
         }
     }
+
+    /* ——— Действия ——— */
 
     function openBoardDialog(board = null) {
         if (boardDialog.open) {
@@ -352,12 +374,14 @@
     }
 
     async function savePositions() {
+        const boardId = state().boardId;
+
         if (boardId === null) {
             return;
         }
 
         const positions = {};
-        columns.forEach((column, index) => {
+        selectedColumns(state()).forEach((column, index) => {
             positions[column.id] = index;
         });
 
@@ -371,8 +395,7 @@
             }
 
             if (Array.isArray(data?.board_columns)) {
-                columns = data.board_columns;
-                reorderColumnNodes();
+                store.dispatch({ type: 'columns/loaded', boardId, columns: data.board_columns });
             }
 
             setStatus('Порядок колонок сохранён.', 'ok');
@@ -382,25 +405,17 @@
             }
 
             setStatus(messageOf(error), 'error');
-            await loadColumns();
+            await loadColumns(boardId);
         }
     }
 
     function moveColumn(index, delta) {
-        const target = index + delta;
-
-        if (target < 0 || target >= columns.length) {
-            return;
-        }
-
-        const [column] = columns.splice(index, 1);
-        columns.splice(target, 0, column);
-        reorderColumnNodes();
+        store.dispatch({ type: 'columns/moved', boardId: state().boardId, from: index, to: index + delta });
         void savePositions();
     }
 
     async function deleteBoard() {
-        const board = currentBoard();
+        const board = selectedBoard(state());
 
         if (board === null) {
             return;
@@ -417,15 +432,12 @@
 
         try {
             await post('/boards/' + board.id + '/delete');
-            boardId = null;
-            columns = [];
             await loadBoards();
 
-            if (boards.length > 0) {
-                await selectBoard(boards[0].id);
-            } else {
-                updateUrl();
-                showEmptyBoard();
+            const next = state().boards[0]?.id ?? null;
+
+            if (next !== null) {
+                await selectBoard(next);
             }
 
             setStatus('Доска удалена.', 'ok');
@@ -435,6 +447,8 @@
     }
 
     async function deleteColumn(column) {
+        const boardId = state().boardId;
+
         if (boardId === null) {
             return;
         }
@@ -450,7 +464,7 @@
 
         try {
             await post('/boards/' + boardId + '/columns/' + column.id + '/delete');
-            await Promise.all([loadColumns(), loadBoards()]);
+            await loadColumns(boardId);
             setStatus('Колонка удалена.', 'ok');
         } catch (error) {
             setStatus(messageOf(error), 'error');
@@ -490,11 +504,10 @@
 
                 setStatus('Доска создана.', 'ok');
             } else {
-                await post('/boards/' + boardId, { title });
+                await post('/boards/' + state().boardId, { title });
 
                 boardDialog.close();
                 await loadBoards();
-                await loadColumns();
                 setStatus('Доска сохранена.', 'ok');
             }
         } catch (error) {
@@ -511,6 +524,8 @@
         }
 
         event.preventDefault();
+
+        const boardId = state().boardId;
 
         if (boardId === null) {
             return;
@@ -542,7 +557,7 @@
             }
 
             columnDialog.close();
-            await Promise.all([loadColumns(focusColumnId), loadBoards()]);
+            await loadColumns(boardId, focusColumnId);
         } catch (error) {
             showFormError(columnError, messageOf(error), columnForm.elements.title);
             columnForm.elements.title.focus();
@@ -555,7 +570,7 @@
     columnDialog.addEventListener('close', () => showFormError(columnError, '', columnForm.elements.title));
 
     document.querySelector('[data-create-board]').addEventListener('click', () => openBoardDialog());
-    document.querySelector('[data-edit-board]').addEventListener('click', () => openBoardDialog(currentBoard()));
+    document.querySelector('[data-edit-board]').addEventListener('click', () => openBoardDialog(selectedBoard(state())));
     document.querySelector('[data-delete-board]').addEventListener('click', () => void deleteBoard());
     document.querySelector('[data-create-column]').addEventListener('click', () => openColumnDialog());
 
@@ -582,8 +597,8 @@
             return;
         }
 
-        const id = Number(item.dataset.columnId);
-        const index = columns.findIndex((column) => column.id === id);
+        const columns = selectedColumns(state());
+        const index = columns.findIndex((column) => column.id === Number(item.dataset.columnId));
 
         if (index === -1) {
             return;
@@ -607,24 +622,13 @@
     });
 
     (async () => {
-        const requested = Number(new URLSearchParams(location.search).get('board'));
-
-        if (Number.isInteger(requested) && requested > 0) {
-            boardId = requested;
-        }
-
         try {
             await loadBoards();
 
-            if (boardId !== null) {
-                await selectBoard(boardId, false);
-                updateUrl();
-            } else if (boards.length > 0) {
-                await selectBoard(boards[0].id, false);
-                updateUrl();
-            } else {
-                updateUrl();
-                showEmptyBoard();
+            const target = state().boardId ?? state().boards[0]?.id ?? null;
+
+            if (target !== null) {
+                await selectBoard(target);
             }
         } catch (error) {
             setStatus(messageOf(error), 'error');

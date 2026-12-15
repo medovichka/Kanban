@@ -259,14 +259,33 @@ app/src/Http/Requests/Boards/         CreateBoardRequest, UpdateBoardRequest,
                                       MoveBoardCardRequest
 app/src/Http/Controllers/BoardsPageController.php  страница /boards
 app/src/Http/Views/boards.php         разметка интерфейса
-app/public/assets/boards.css          стили
-app/public/assets/boards.js           клиентская логика (fetch + <dialog>)
+app/public/assets/boards.css          стили страницы досок
+app/public/assets/store.js            стор: состояние, редьюсер, селекторы
+app/public/assets/boards.js           клиентская логика (fetch + <dialog> + рендер)
 ```
 
 Страница `/boards` — минимальный фронтенд: список досок, создание,
 переименование и удаление, колонки доски, переименование/удаление и
 перестановка колонок кнопками «←»/«→» с сохранением через
 `newOrdinalPositions`.
+
+Данные страницы лежат в одном сторе `public/assets/store.js` (форма API как у
+Redux: `dispatch`, `getState`, `subscribe`, редьюсер и селекторы, без
+зависимостей и сборки). Ответы сервера раскладываются в состояние, а интерфейс
+перерисовывает единственная подписка — поэтому у доски и её колонок нет вторых
+копий:
+
+- колонки хранятся по id доски, и счётчик «(N)» в списке для загруженной доски
+  считается из этого же кэша, так что после создания/удаления колонки второй
+  запрос `GET /boards` не нужен;
+- выбранная доска живёт в состоянии, а адресная строка следует за ним
+  (`?board=…`) — кнопки «назад/вперёд» и обновление страницы восстанавливают
+  выбор;
+- перестановка колонок — оптимистичный `columns/moved` и один `POST positions`;
+  устаревший ответ отбрасывается, если пользователь уже переключил доску.
+
+Логика стора — чистый JS без DOM, её проверяет `node tests/js/store.test.mjs`
+(из `app/`); браузер и сборка для этого не нужны.
 
 ### Конфигурация
 
@@ -377,8 +396,9 @@ app/                 приложение (PSR-4 App\ → src/)
   public/            index.php (ядро), health.php, metrics.php (внутренний порт 8081)
   src/               Bootstrap, Container, Cron, Database, Http, Models, Routing,
                      Session, Auth, Mvc, Boards, Cards
-  public/assets/     boards.css, boards.js — фронтенд досок
+  public/assets/     boards.css, boards.js, store.js — фронтенд досок
   tests/             PHPUnit: bootstrap.php, DatabaseTestCase.php, Unit/, Integration/
+  tests/js/          node-проверки редьюсера стора (store.test.mjs)
   tests/smoke.php    сквозная самопроверка HTTP-слоя
   phpunit.xml        конфигурация PHPUnit (юнит и интеграционные наборы)
 docker/              php/ (Dockerfile, entrypoint.sh, php.ini, www.conf, monitoring.ini),

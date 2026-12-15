@@ -37,7 +37,7 @@ final class BoardsPageController extends Controller
                 $body,
                 'Kanban',
                 "\n    " . '<link rel="stylesheet" href="/assets/boards.css">'
-                . "\n    " . '<script src="/assets/boards.js" defer></script>',
+                . "\n    " . '<script src="/assets/boards.js" type="module"></script>',
             )),
             $session,
         );
