@@ -344,12 +344,62 @@ ssh -L 8080:localhost:8080 user@сервер   # в другом термина�
 | `APP_METRICS_ENABLED` | `1` включает `/metrics.php` (вместе с `compose.monitoring.yaml`) |
 | `DB_DRIVER`, `DB_PATH` | `sqlite` (по умолчанию) и путь к файлу БД |
 | `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | серверные драйверы |
+| `OPENWEATHER_API_KEY` | ключ OpenWeather для `/weather` и `/api/weather`; без него погода недоступна |
+| `OPENWEATHER_BASE_URL` | базовый адрес API (по умолчанию `https://api.openweathermap.org`) |
 
 Любое значение конфига можно хранить зашифрованным: `php config/secret.php
 encrypt "пароль"` печатает строку `enc:...`, её можно вставить вместо
 `getenv(...)`. При загрузке такие значения расшифровываются
 (`App\Config::load()`). `php config/secret.php check` проверяет, что ключ
 подходит к конфигу.
+
+### Погода и ставки
+
+Интеграция с OpenWeatherMap и ставки «сбудется / не сбудется» по прогнозу
+Кирова. Прогноз на `/weather` и на главной виден всем; делать ставки могут
+только авторизованные пользователи.
+
+**API-клиент** — `app/src/Weather/OpenWeatherClient.php`: тонкая обёртка над
+`/data/2.5/forecast` (GET, таймауты, только разрешённые HTTP-просмотры,
+заголовки `Accept`, `User-Agent`). Транспорт внедряется через callable, поэтому
+юнит-тесты не ходят в сеть. Все ошибки (нет ключа, таймаут, 4xx/5xx,
+невалидный JSON) — `WeatherApiException`.
+
+**Хранение данных** — `app/db/migrations/20261217120000_create_weather_bets_tables.php`:
+- `users.balance` — баланс валюты пользователя;
+- `wallet_daily_grants(user_id, grant_date, amount)` — журнал ежедневных
+  начислений; уникальный ключ `(user_id, grant_date)` не даёт начислить 22
+  единицы дважды при повторе тика;
+- `weather_bets(user_id, target_date, choice, stake, status, payout, poll,
+  created_at, resolved_at)` — ставки.
+
+**Правила** — `app/src/Weather/BetService.php`, конфиг `bets.*` в
+`app/config/config.php`:
+
+- каждому пользователю раз в день начисляется 22 единицы (`GRANT_UNITS`);
+- «сегодня 14-е → минимум на 16-е»: ставка принимается на дату от
+  `today + 2` до `today + 5` (`MIN_DAYS`, `MAX_DAYS`);
+- выбор `yes`/`no` = «сбудется»/«не сбудется», ставка 1..100 кредитов
+  списывается с баланса атомарно (под `lockForUpdate`);
+- в день `target_date` задача `weather.bets` (cron, `5 0 * * *`) проверяет
+  ставки: прогноз сбылся (дата есть в прогнозе OpenWeather) → выигрыш
+  `2·stake`, иначе 0. Ставки, закрытые задачей, получают `status`
+  `won`/`lost` и `resolved_at`.
+
+**Ручки для фронта** (`app/config/routes.php`, `WeatherController`,
+`WeatherApiController`):
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| GET | `/weather` | HTML-страница прогноза Кирова всем; форма ставки — после входа |
+| POST | `/weather` | форма ставки без JS (CSRF, flash-сообщения) |
+| GET | `/api/weather` | JSON прогноза по дням (публично) |
+| GET | `/api/bets` | мои ставки, баланс, допустимые даты, статистика |
+| POST | `/api/bets` | ставка `{date, choice, stake}` → `201`, ошибка валидации → `422` |
+| GET | `/api/me` | теперь отдаёт `user.balance` |
+
+Cron-задача `weather.bets` зарегистрирована в `app/config/cron.php`; запуск
+вручную: `php bin/cron.php --job weather.bets`.
 
 ### Мониторинг
 
@@ -390,15 +440,17 @@ DB_PATH=/tmp/kanban-test.sqlite3 php bin/console test
 ```
 app/                 приложение (PSR-4 App\ → src/)
   bin/               cron.php (планировщик), console.php (migrate, cron:*, routes, test)
-  config/            config.php (+сессии), routes.php (маршруты), cron.php (задачи), secret.php
-  db/migrations/     phinx-миграции (пользователи, борды… + sessions/session_data + cron_*)
+  config/            config.php (+сессии, погода, ставки), routes.php (маршруты), cron.php (задачи), secret.php
+  db/migrations/     phinx-миграции (пользователи, борды… + sessions/session_data + cron_* + weather_bets)
   instrumentation/   метрики для Prometheus (no-op, если APP_METRICS_ENABLED != 1)
-  public/            index.php (ядро), health.php, metrics.php (внутренний порт 8081)
+  public/            index.php (ядро), health.php, metrics.php (внутренний порт 8081), demo/ (демо-эндпоинты)
   src/               Bootstrap, Container, Cron, Database, Http, Models, Routing,
-                     Session, Auth, Mvc, Boards, Cards
+                     Session, Auth, Mvc, Boards, Cards, Weather (OpenWeatherClient,
+                     WeatherService, BetService, BetResolver)
   public/assets/     boards.css, boards.js, store.js — фронтенд досок
   tests/             PHPUnit: bootstrap.php, DatabaseTestCase.php, Unit/, Integration/
   tests/js/          node-проверки редьюсера стора (store.test.mjs)
+  tests/Unit/Weather/ тесты API-клиента и правил ставок (без сети)
   tests/smoke.php    сквозная самопроверка HTTP-слоя
   phpunit.xml        конфигурация PHPUnit (юнит и интеграционные наборы)
 docker/              php/ (Dockerfile, entrypoint.sh, php.ini, www.conf, monitoring.ini),

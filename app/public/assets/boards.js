@@ -12,6 +12,8 @@ import {
     selectedColumns,
     selectedColumnsKnown,
     columnCount,
+    columnCards,
+    columnCardsKnown,
 } from './store.js';
 
 (() => {
@@ -42,12 +44,18 @@ import {
     const columnDialogTitle = document.querySelector('[data-column-dialog-title]');
     const columnError = document.querySelector('[data-column-error]');
 
+    const cardDialog = document.querySelector('[data-card-dialog]');
+    const cardForm = document.querySelector('[data-card-form]');
+    const cardDialogTitle = document.querySelector('[data-card-dialog-title]');
+    const cardError = document.querySelector('[data-card-error]');
+
     const confirmDialog = document.querySelector('[data-confirm-dialog]');
     const confirmTitle = document.querySelector('[data-confirm-title]');
     const confirmText = document.querySelector('[data-confirm-text]');
 
     const boardTemplate = document.querySelector('[data-board-item-template]');
     const columnTemplate = document.querySelector('[data-column-item-template]');
+    const cardTemplate = document.querySelector('[data-card-item-template]');
 
     const store = createStore(reducer, {
         ...initialState,
@@ -58,6 +66,8 @@ import {
 
     let boardMode = 'create';
     let editingColumnId = null;
+    let editingCardId = null;
+    let cardColumnId = null;
     let statusTimer = null;
     let positionsRequest = 0;
 
@@ -238,6 +248,30 @@ import {
             item.querySelector('[data-title]').textContent = column.title;
             item.querySelector('[data-move="left"]').disabled = index === 0;
             item.querySelector('[data-move="right"]').disabled = index === columns.length - 1;
+
+            const cardsList = item.querySelector('[data-cards]');
+            const cardsEmpty = item.querySelector('[data-cards-empty]');
+            const cards = columnCards(state(), column.id);
+            const known = columnCardsKnown(state(), column.id);
+
+            cards.forEach((card, cardIndex) => {
+                const cardItem = cardTemplate.content.firstElementChild.cloneNode(true);
+
+                cardItem.dataset.cardId = String(card.id);
+                cardItem.querySelector('[data-title]').textContent = card.title;
+
+                const desc = cardItem.querySelector('[data-description]');
+                desc.textContent = card.description || '';
+                desc.hidden = !card.description;
+
+                cardItem.querySelector('[data-move-card="left"]').disabled = index === 0;
+                cardItem.querySelector('[data-move-card="right"]').disabled = index === columns.length - 1;
+
+                cardsList.append(cardItem);
+            });
+
+            cardsEmpty.hidden = !known || cards.length > 0;
+
             columnsContainer.append(item);
         });
 
@@ -310,11 +344,32 @@ import {
         }
     }
 
+    async function loadCards(boardId, columnId) {
+        if (boardId === null) {
+            return;
+        }
+
+        const data = await api('/boards/' + boardId + '/columns/' + columnId + '/cards');
+
+        store.dispatch({
+            type: 'cards/loaded',
+            columnId,
+            cards: Array.isArray(data?.cards) ? data.cards : [],
+        });
+    }
+
+    async function loadAllCards(boardId) {
+        const columns = selectedColumns(state());
+
+        await Promise.all(columns.map((column) => loadCards(boardId, column.id)));
+    }
+
     async function selectBoard(boardId) {
         store.dispatch({ type: 'board/selected', boardId });
 
         try {
             await loadColumns(boardId);
+            await loadAllCards(boardId);
         } catch (error) {
             if (error instanceof ApiError && error.status === 404) {
                 store.dispatch({ type: 'board/selected', boardId: null });
@@ -356,6 +411,22 @@ import {
         columnDialog.showModal();
         columnForm.elements.title.focus();
         columnForm.elements.title.select();
+    }
+
+    function openCardDialog(columnId, card = null) {
+        if (cardDialog.open) {
+            return;
+        }
+
+        cardColumnId = columnId;
+        editingCardId = card?.id ?? null;
+        cardDialogTitle.textContent = card === null ? 'Новая карточка' : 'Редактировать карточку';
+        cardForm.elements.title.value = card?.title || '';
+        cardForm.elements.description.value = card?.description || '';
+        showFormError(cardError, '');
+        cardDialog.showModal();
+        cardForm.elements.title.focus();
+        cardForm.elements.title.select();
     }
 
     function confirmAction(title, text) {
@@ -446,6 +517,48 @@ import {
         }
     }
 
+    async function deleteCard(card, columnId) {
+        const boardId = state().boardId;
+
+        if (boardId === null) {
+            return;
+        }
+
+        const confirmed = await confirmAction(
+            'Удалить карточку?',
+            'Карточка «' + card.title + '» будет удалена.',
+        );
+
+        if (!confirmed) {
+            return;
+        }
+
+        try {
+            await api('/cards/' + card.id, { method: 'DELETE' });
+            await loadCards(boardId, columnId);
+            setStatus('Карточка удалена.', 'ok');
+        } catch (error) {
+            setStatus(messageOf(error), 'error');
+        }
+    }
+
+    async function moveCardToColumn(card, columnId, targetColumnId) {
+        const boardId = state().boardId;
+
+        if (boardId === null || columnId === targetColumnId) {
+            return;
+        }
+
+        try {
+            await post('/cards/' + card.id + '/move', { column_id: targetColumnId, position: 9999 });
+            await loadCards(boardId, columnId);
+            await loadCards(boardId, targetColumnId);
+            setStatus('Карточка перенесена.', 'ok');
+        } catch (error) {
+            setStatus(messageOf(error), 'error');
+        }
+    }
+
     async function deleteColumn(column) {
         const boardId = state().boardId;
 
@@ -465,6 +578,7 @@ import {
         try {
             await post('/boards/' + boardId + '/columns/' + column.id + '/delete');
             await loadColumns(boardId);
+            await loadAllCards(boardId);
             setStatus('Колонка удалена.', 'ok');
         } catch (error) {
             setStatus(messageOf(error), 'error');
@@ -558,6 +672,7 @@ import {
 
             columnDialog.close();
             await loadColumns(boardId, focusColumnId);
+            await loadAllCards(boardId);
         } catch (error) {
             showFormError(columnError, messageOf(error), columnForm.elements.title);
             columnForm.elements.title.focus();
@@ -566,8 +681,57 @@ import {
         }
     });
 
+    cardForm.addEventListener('submit', async (event) => {
+        if (event.submitter?.value === 'cancel') {
+            return;
+        }
+
+        event.preventDefault();
+
+        const boardId = state().boardId;
+
+        if (boardId === null || cardColumnId === null) {
+            return;
+        }
+
+        const title = cardForm.elements.title.value.trim();
+        const description = cardForm.elements.description.value.trim();
+
+        if (title === '') {
+            showFormError(cardError, 'Введите название карточки.', cardForm.elements.title);
+            cardForm.elements.title.focus();
+
+            return;
+        }
+
+        const submit = cardForm.querySelector('button[type="submit"]:not([value="cancel"])');
+        submit.disabled = true;
+        showFormError(cardError, '', cardForm.elements.title);
+
+        const columnId = cardColumnId;
+
+        try {
+            if (editingCardId === null) {
+                await post('/boards/' + boardId + '/columns/' + columnId + '/cards', { title, description });
+                setStatus('Карточка создана.', 'ok');
+            } else {
+                await post('/cards/' + editingCardId, { title, description });
+                setStatus('Карточка сохранена.', 'ok');
+            }
+
+            cardDialog.close();
+            await loadCards(boardId, columnId);
+        } catch (error) {
+            showFormError(cardError, messageOf(error), cardForm.elements.title);
+            cardForm.elements.title.focus();
+        } finally {
+            submit.disabled = false;
+        }
+    });
+
     boardDialog.addEventListener('close', () => showFormError(boardError, '', boardForm.elements.title));
     columnDialog.addEventListener('close', () => showFormError(columnError, '', columnForm.elements.title));
+    cardDialog.addEventListener('close', () => showFormError(cardError, '', cardForm.elements.title));
 
     document.querySelector('[data-create-board]').addEventListener('click', () => openBoardDialog());
     document.querySelector('[data-edit-board]').addEventListener('click', () => openBoardDialog(selectedBoard(state())));
@@ -591,16 +755,52 @@ import {
             return;
         }
 
-        const item = button.closest('[data-column-id]');
+        const columnItem = button.closest('[data-column-id]');
 
-        if (item === null) {
+        if (columnItem === null) {
             return;
         }
 
+        const columnId = Number(columnItem.dataset.columnId);
         const columns = selectedColumns(state());
-        const index = columns.findIndex((column) => column.id === Number(item.dataset.columnId));
+        const index = columns.findIndex((column) => column.id === columnId);
 
         if (index === -1) {
+            return;
+        }
+
+        const cardItem = button.closest('[data-card-id]');
+        const card = cardItem === null
+            ? null
+            : columnCards(state(), columnId).find((item) => item.id === Number(cardItem.dataset.cardId)) ?? null;
+
+        if (card !== null) {
+            if (button.dataset.moveCard === 'left' || button.dataset.moveCard === 'right') {
+                const target = columns[index + (button.dataset.moveCard === 'right' ? 1 : -1)];
+
+                if (target !== undefined) {
+                    void moveCardToColumn(card, columnId, target.id);
+                }
+
+                return;
+            }
+
+            if ('editCard' in button.dataset) {
+                openCardDialog(columnId, card);
+
+                return;
+            }
+
+            if ('deleteCard' in button.dataset) {
+                void deleteCard(card, columnId);
+            }
+
+            return;
+        }
+
+        if ('createCard' in button.dataset) {
+            openCardDialog(columnId);
+
             return;
         }
 

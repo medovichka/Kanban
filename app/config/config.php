@@ -55,6 +55,34 @@ return [
         'cookie'   => 'kanban_session',
     ],
 
+    /*
+     * Погода (OpenWeather). Без ключа интеграция просто выключена: страница
+     * показывает сообщение, ставки недоступны, приложение остаётся рабочим.
+     * OPENWEATHER_API_KEY хранится в окружении (можно зашифрованным — enc:).
+     */
+    'weather' => [
+        'api_key' => getenv('OPENWEATHER_API_KEY') ?: '',
+        'base_url' => getenv('OPENWEATHER_BASE_URL') ?: 'https://api.openweathermap.org',
+        'timeout' => 10,
+        'connect_timeout' => 5,
+        'timezone' => 'Europe/Kirov',
+        'lat' => 58.6035,
+        'lon' => 49.6679,
+    ],
+
+    /*
+     * Ставки на погоду. Каждый день пользователю начисляется daily_units
+     * единиц валюты; ставка на день прогноза не раньше чем через min_days
+     * дней (сегодня 14 → можно ставить на 16-е) и не дальше max_days.
+     */
+    'bets' => [
+        'daily_units' => 22,
+        'min_days' => 2,
+        'max_days' => 5,
+        'stake_min' => 1,
+        'stake_max' => 100,
+    ],
+
     'container' => [
         'lifetime' => 86400,
         'channel'  => 'app',

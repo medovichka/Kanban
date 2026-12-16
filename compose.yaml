@@ -3,6 +3,21 @@ services:
     image: nginx:alpine
     ports:
       - "127.0.0.1:${NGINX_PORT:-8080}:80"
+    # Общий Traefik (~/repos/multi_traefik) терминирует TLS и ходит сюда по HTTP :80
+    # через сеть traefik_net. Домен берётся из .env (TRAEFIK_DOMAIN), в git не хранится.
+    networks:
+      - default
+      - traefik_net
+    labels:
+      - "traefik.enable=${TRAEFIK_DOMAIN:+true}"
+      - "traefik.docker.network=traefik_net"
+      - "traefik.http.routers.kanban-http.rule=Host(`${TRAEFIK_DOMAIN:-localhost}`)"
+      - "traefik.http.routers.kanban-http.entrypoints=web"
+      - "traefik.http.routers.kanban.rule=Host(`${TRAEFIK_DOMAIN:-localhost}`)"
+      - "traefik.http.routers.kanban.entrypoints=websecure"
+      - "traefik.http.routers.kanban.tls=true"
+      - "traefik.http.routers.kanban.tls.certresolver=le"
+      - "traefik.http.services.kanban.loadbalancer.server.port=80"
     volumes:
       - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
       - ./app:/var/www/html:ro
@@ -30,6 +45,8 @@ services:
       APP_METRICS_ENABLED: ${APP_METRICS_ENABLED:-0}
       DB_DRIVER: ${DB_DRIVER:-sqlite}
       DB_PATH: ${DB_PATH:-/var/www/html/db/database.sqlite3}
+      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY:-}
+      OPENWEATHER_BASE_URL: ${OPENWEATHER_BASE_URL:-https://api.openweathermap.org}
     volumes:
       - ./app:/var/www/html
       - ./docker/php/php.ini:/usr/local/etc/php/conf.d/zz-custom.ini:ro
@@ -55,6 +72,8 @@ services:
       APP_METRICS_ENABLED: ${APP_METRICS_ENABLED:-0}
       DB_DRIVER: ${DB_DRIVER:-sqlite}
       DB_PATH: ${DB_PATH:-/var/www/html/db/database.sqlite3}
+      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY:-}
+      OPENWEATHER_BASE_URL: ${OPENWEATHER_BASE_URL:-https://api.openweathermap.org}
     working_dir: /var/www/html
     volumes:
       - ./app:/var/www/html
@@ -65,3 +84,9 @@ services:
       php:
         condition: service_healthy
     restart: unless-stopped
+
+networks:
+  # Общая сеть сервисов на сервере, создаётся стеком multi_traefik.
+  traefik_net:
+    external: true
+    name: traefik_net

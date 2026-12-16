@@ -28,9 +28,7 @@ final class PagesController extends Controller
             $session !== null ? SessionManager::csrfToken($session) : null,
         )
             . '<h1>О проекте</h1>'
-            . '<p>' . $name . ' — канбан-доска с досками, колонками и карточками. '
-            . 'Создайте доску, разложите по колонкам и переносите карточки между ними.</p>'
-            . '<p><a href="/boards">Перейти к доскам</a></p>';
+            . '<p>' . $name . '</p>';
 
         return $this->view(View::page('О проекте', $body));
     }

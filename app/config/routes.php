@@ -3,24 +3,34 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\BoardController;
-use App\Http\Controllers\Api\CronController;
 use App\Http\Controllers\Api\SessionController;
-use App\Http\Controllers\Api\StatusController;
 use App\Http\Controllers\Api\UserController;
-use App\Http\Controllers\BoardsPageController;
 use App\Http\Controllers\CronPanelController;
+use App\Http\Controllers\Api\WeatherApiController;
+use App\Http\Controllers\WeatherController;
+use App\Http\Controllers\BoardsPageController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FrontendController;
-use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PagesController;
+use App\Http\Middleware\Admin;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\VerifyCsrfToken;
 use App\Routing\Router;
 
 return static function (Router $router): void {
-    $router->add(['GET'], '/', HomeController::class, ['name' => 'home']);
-    $router->add(['GET'], '/about', PagesController::class, ['name' => 'about']);
-    $router->add(['GET'], '/cron/status', CronPanelController::class, ['name' => 'cron.panel']);
+    // Главная — это сам канбан: доски пользователя.
+    $router->add(['GET'], '/', BoardsPageController::class, [
+        'name' => 'home',
+        'middleware' => [Authenticate::class],
+    ]);
+    $router->add(['GET'], '/about', PagesController::class, [
+        'name' => 'about',
+        'middleware' => [Admin::class],
+    ]);
+    $router->add(['GET'], '/cron/status', CronPanelController::class, [
+        'name' => 'cron.panel',
+        'middleware' => [Admin::class],
+    ]);
 
     $router->add(['GET'], '/register', FrontendController::class, [
         'name' => 'register.form',
@@ -63,9 +73,18 @@ return static function (Router $router): void {
         'middleware' => [Authenticate::class],
     ]);
 
+    // Общая страница погоды: прогноз виден всем, форма ставки — после входа.
+    $router->add(['GET'], '/weather', WeatherController::class, ['name' => 'weather']);
+    $router->add(['POST'], '/weather', WeatherController::class, [
+        'name' => 'weather.bet',
+        'middleware' => [VerifyCsrfToken::class],
+    ]);
+
     $router->group(['prefix' => '/api', 'name' => 'api.'], static function (Router $router): void {
-        $router->add(['GET'], '/status', StatusController::class, ['name' => 'status']);
-        $router->add(['GET'], '/cron', CronController::class, ['name' => 'cron']);
+        $router->add(['GET'], '/weather', WeatherApiController::class, [
+            'name' => 'weather.forecast',
+            'action' => 'weather',
+        ]);
         $router->add(['GET'], '/me', SessionController::class, ['name' => 'me']);
 
         $router->add(['POST'], '/register', UserController::class, [
@@ -96,6 +115,10 @@ return static function (Router $router): void {
             'name' => 'boards.index',
             'action' => 'boards',
         ]);
+        $router->add(['GET'], '/bets', WeatherApiController::class, [
+            'name' => 'bets.index',
+            'action' => 'myBets',
+        ]);
         $router->add(['GET'], '/boards/{boardId}/columns', BoardController::class, [
             'name' => 'boards.columns.index',
             'action' => 'boardColumns',
@@ -106,6 +129,10 @@ return static function (Router $router): void {
         ]);
 
         $router->group(['middleware' => [VerifyCsrfToken::class]], static function (Router $router): void {
+            $router->add(['POST'], '/bets', WeatherApiController::class, [
+                'name' => 'bets.store',
+                'action' => 'place',
+            ]);
             $router->add(['POST'], '/boards', BoardController::class, [
                 'name' => 'boards.store',
                 'action' => 'createBoard',

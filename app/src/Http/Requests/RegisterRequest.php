@@ -53,7 +53,7 @@ final class RegisterRequest extends AbstractRequest
         $result = $this->register();
 
         if ($result->success && $result->session !== null) {
-            return (new RedirectResponse('/dashboard'))->withSession($result->session);
+            return (new RedirectResponse('/'))->withSession($result->session);
         }
 
         return (new RedirectResponse('/register'))->withSession($this->failureSession());

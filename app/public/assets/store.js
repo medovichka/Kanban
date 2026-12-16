@@ -37,6 +37,7 @@ export const initialState = {
     boards: [],      // список досок с сервера: id, title, columns_count
     boardId: null,   // выбранная доска
     columns: {},     // колонки по id доски — единственная правда о колонках
+    cards: {},       // карточки по id колонки — единственная правда о карточках
     status: null,    // { message, kind } для строки состояния
 };
 
@@ -58,6 +59,26 @@ export function reducer(state, action) {
                 ...state,
                 columns: { ...state.columns, [action.boardId]: action.columns },
             };
+
+        case 'cards/loaded':
+            return {
+                ...state,
+                cards: { ...state.cards, [action.columnId]: action.cards },
+            };
+
+        case 'cards/removed': {
+            if (!Array.isArray(state.cards[action.columnId])) {
+                return state;
+            }
+
+            return {
+                ...state,
+                cards: {
+                    ...state.cards,
+                    [action.columnId]: state.cards[action.columnId].filter((card) => card.id !== action.cardId),
+                },
+            };
+        }
 
         case 'columns/moved': {
             const list = state.columns[action.boardId];
@@ -99,3 +120,8 @@ export const selectedColumnsKnown = (state) => state.columns[state.boardId] !== 
 // Загруженные колонки важнее columns_count из /boards: после создания или
 // удаления колонки счётчик пересчитывается, а второй запрос списка не нужен.
 export const columnCount = (state, board) => state.columns[board.id]?.length ?? board.columns_count ?? 0;
+
+// Карточки колонки: undefined значит «ещё не загружали».
+export const columnCards = (state, columnId) => state.cards[columnId] ?? [];
+
+export const columnCardsKnown = (state, columnId) => state.cards[columnId] !== undefined;

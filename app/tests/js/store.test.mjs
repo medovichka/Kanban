@@ -11,6 +11,8 @@ import {
     selectedColumns,
     selectedColumnsKnown,
     columnCount,
+    columnCards,
+    columnCardsKnown,
 } from '../../public/assets/store.js';
 
 const boards = [
@@ -77,5 +79,21 @@ assert.equal(store.getState().status, null);
 const before = store.getState();
 store.dispatch({ type: 'nope' });
 assert.equal(store.getState(), before);
+
+// Карточки: кэш по колонке, удаление и «ещё не загружали».
+assert.equal(columnCardsKnown(store.getState(), 11), false);
+assert.deepEqual(columnCards(store.getState(), 11), []);
+
+store.dispatch({ type: 'cards/loaded', columnId: 11, cards: [{ id: 1, title: 'A' }, { id: 2, title: 'B' }] });
+assert.equal(columnCardsKnown(store.getState(), 11), true);
+assert.deepEqual(columnCards(store.getState(), 11).map((c) => c.id), [1, 2]);
+
+store.dispatch({ type: 'cards/removed', columnId: 11, cardId: 1 });
+assert.deepEqual(columnCards(store.getState(), 11).map((c) => c.id), [2]);
+
+// Удаление из незагруженной колонки — no-op.
+const beforeCard = store.getState();
+store.dispatch({ type: 'cards/removed', columnId: 99, cardId: 1 });
+assert.equal(store.getState(), beforeCard);
 
 console.log('store: все проверки прошли');

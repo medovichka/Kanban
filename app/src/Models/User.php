@@ -16,6 +16,7 @@ class User extends Model
 
     protected $casts = [
         'id' => 'integer',
+        'balance' => 'integer',
     ];
 
     public function displayName(): string
@@ -31,6 +32,7 @@ class User extends Model
             'id' => (int) $this->getKey(),
             'name' => (string) $this->name,
             'email' => (string) $this->email,
+            'balance' => (int) $this->balance,
         ];
     }
 }

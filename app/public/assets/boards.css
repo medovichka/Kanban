@@ -1,6 +1,6 @@
 /*
- * Страница досок. Базовые токены и оформление кнопок/полей/диалогов —
- * в общей теме (View), здесь раскладка страницы и оформление её блоков.
+ * Только раскладка: позиционирование, размеры, отступы, выравнивание.
+ * Никакого оформления — цветов, фонов, скруглений, теней и шрифтов здесь нет.
  */
 
 [hidden] {
@@ -24,14 +24,13 @@
 
 .boards__bar p {
     margin: 0.25rem 0 0;
-    color: var(--muted);
 }
 
 /* ——— Основная сетка: боковая панель + доска ——— */
 
 .boards__grid {
     display: grid;
-    grid-template-columns: minmax(190px, 250px) minmax(0, 1fr);
+    grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
     align-items: start;
     gap: 1.5rem;
 }
@@ -40,25 +39,10 @@
     min-width: 0;
     position: sticky;
     top: 1rem;
-    padding: 0.9rem;
-    border: var(--border);
-    border-radius: calc(var(--radius) + 4px);
-    background: var(--surface);
-    box-shadow: var(--shadow);
 }
 
 .boards__sidebar h2 {
-    margin: 0 0 0.65rem;
-    padding-bottom: 0.5rem;
-    border-bottom: 1px solid var(--line-soft);
-    font-size: 1rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-}
-
-.boards__sidebar p {
-    margin: 0.5rem 0 0;
-    color: var(--muted);
+    margin: 0 0 0.5rem;
 }
 
 /* ——— Список досок ——— */
@@ -70,7 +54,7 @@
 }
 
 .board-list__item {
-    margin-bottom: 0.35rem;
+    margin-bottom: 0.25rem;
 }
 
 .board-list__button {
@@ -80,33 +64,23 @@
     gap: 0.5rem;
     width: 100%;
     text-align: left;
-    border: 1px solid var(--line-soft);
-    border-left-width: 6px;
-    box-shadow: none;
 }
 
 .board-list__button [data-count] {
     flex: none;
-    color: var(--muted);
-    font-size: 0.85rem;
 }
 
 .board-list__button[aria-current="true"] {
-    border-color: var(--accent);
-    border-left-width: 6px;
-    background: color-mix(in oklab, var(--accent) 14%, var(--surface));
     font-weight: bold;
+    text-decoration: underline;
 }
 
 /* ——— Панель доски ——— */
 
 .board {
     min-width: 0;
-    padding: 1.25rem;
-    border: var(--border);
-    border-radius: calc(var(--radius) + 4px);
-    background: var(--surface);
-    box-shadow: var(--shadow);
+    border-left: 1px solid;
+    padding-left: 1.25rem;
 }
 
 .board__head {
@@ -116,8 +90,6 @@
     align-items: baseline;
     gap: 1rem;
     margin-bottom: 1rem;
-    padding-bottom: 0.75rem;
-    border-bottom: 1px solid var(--line-soft);
 }
 
 .board__head h2 {
@@ -126,7 +98,6 @@
 
 .board__head p {
     margin: 0.25rem 0 0;
-    color: var(--muted);
 }
 
 .actions {
@@ -140,26 +111,20 @@
 .columns {
     display: flex;
     align-items: flex-start;
-    gap: 0.85rem;
+    gap: 0.75rem;
     overflow-x: auto;
     overscroll-behavior-x: contain;
-    padding: 0.15rem 0.2rem 0.65rem;
+    padding-bottom: 0.5rem;
     margin-bottom: 0.75rem;
     /* подсказка, что лента колонок прокручивается по горизонтали */
     scroll-snap-type: x proximity;
-    scrollbar-width: thin;
-    scrollbar-color: var(--line-soft) transparent;
 }
 
 .column {
-    flex: 0 0 230px;
+    flex: 0 0 220px;
     scroll-snap-align: start;
-    padding: 0.6rem 0.65rem 0.7rem;
-    border: var(--border);
-    border-top-width: 6px;
-    border-top-color: var(--accent);
-    border-radius: var(--radius);
-    background: var(--paper);
+    border: 1px solid;
+    padding: 0.5rem;
 }
 
 .column__head {
@@ -181,12 +146,6 @@
     gap: 0.2rem;
 }
 
-.column__actions button {
-    padding: 0.1rem 0.4rem;
-    border: 1px solid var(--line-soft);
-    box-shadow: none;
-}
-
 .column__actions button[disabled] {
     cursor: default;
 }
@@ -199,6 +158,58 @@
     }
 }
 
+/* ——— Карточки внутри колонок ——— */
+
+.column__cards {
+    list-style: none;
+    margin: 0.5rem 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.column__empty {
+    margin: 0.5rem 0;
+}
+
+.column__add {
+    width: 100%;
+    margin-top: 0.25rem;
+}
+
+.card {
+    border: 1px solid;
+    padding: 0.4rem 0.5rem;
+}
+
+.card__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.4rem;
+}
+
+.card__title {
+    margin: 0;
+    font-size: 0.95rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.card__actions {
+    display: flex;
+    flex: none;
+    gap: 0.2rem;
+}
+
+.card__desc {
+    margin: 0.3rem 0 0;
+    font-size: 0.85rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 /* ——— Формы и диалоги ——— */
 
 .field {
@@ -206,11 +217,6 @@
     flex-direction: column;
     gap: 0.25rem;
     margin-bottom: 0.5rem;
-}
-
-.field > span {
-    color: var(--muted);
-    font-size: 0.9rem;
 }
 
 .dialog__actions {
@@ -222,11 +228,7 @@
 }
 
 dialog {
-    max-width: min(440px, calc(100vw - 2rem));
-}
-
-dialog h3 {
-    margin: 0 0 0.75rem;
+    max-width: min(420px, calc(100vw - 2rem));
 }
 
 .form-error,
@@ -236,21 +238,11 @@ dialog h3 {
 
 .form-error {
     margin: 0.25rem 0 0;
-    color: var(--danger);
 }
 
 .status {
-    min-height: 1.4em;
-    margin-top: 0.75rem;
-    padding-left: 0.25rem;
-}
-
-.status.is-ok {
-    color: var(--ok);
-}
-
-.status.is-error {
-    color: var(--danger);
+    min-height: 1.2em;
+    margin-top: 0.5rem;
 }
 
 /* ——— Узкий экран: панель доски уходит под список ——— */
@@ -263,4 +255,12 @@ dialog h3 {
     .boards__sidebar {
         position: static;
     }
+
+    .board {
+        border-left: 0;
+        border-top: 1px solid;
+        padding-left: 0;
+        padding-top: 1rem;
+    }
 }
+

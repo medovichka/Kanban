@@ -8,6 +8,7 @@ use App\Cron\CronHistory;
 use App\Cron\CronScheduler;
 use App\Cron\Jobs\CleanupJobs;
 use App\Cron\Jobs\HeartbeatJob;
+use App\Cron\Jobs\WeatherBetsJob;
 
 return [
     'factories' => [
@@ -17,6 +18,7 @@ return [
             CleanupJobs::registerAll($registry, $container->get(App\Session\SessionDriver::class));
 
             $registry->add(new HeartbeatJob());
+            $registry->add(new WeatherBetsJob());
 
             return $registry;
         },

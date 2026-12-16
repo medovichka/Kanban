@@ -29,7 +29,7 @@ chown -R www-data:www-data vendor db logs
 
 # Миграции идемпотентны: phinx применяет только непримененные.
 if [ "${1:-}" = "php-fpm" ]; then
-    php bin/console migrate
+    php bin/console.php migrate
 fi
 
 exec "$@"

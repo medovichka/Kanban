@@ -20,7 +20,13 @@ final class VerifyCsrfToken
         $session = $id !== '' ? $sessions->find($id) : null;
         $isApi = str_starts_with($request->path, '/api');
 
+        $isLogout = $request->path === '/logout';
+
         if ($session === null) {
+            if ($isLogout && !$isApi) {
+                return Response::redirect('/');
+            }
+
             return $isApi
                 ? Response::json(['error' => 'csrf_token_mismatch'], 419)
                 : Response::html('<h1>419</h1><p>Сессия истекла, войдите заново.</p>', 419);
@@ -29,6 +35,13 @@ final class VerifyCsrfToken
         $token = $request->input('_csrf', $request->header('X-CSRF-Token') ?? '');
 
         if (!SessionManager::csrfValid($session, $token)) {
+            // Выход — не разрушающее действие: сессия просто удаляется.
+            // Если вкладка со старым токеном (например, после входа в другом
+            // окне) нажала «Выйти», не показываем ошибку, а просто выходим.
+            if ($isLogout && !$isApi && $session->userId > 0) {
+                return $next($request);
+            }
+
             return $isApi
                 ? Response::json(['error' => 'csrf_token_mismatch'], 419)
                 : Response::html('<h1>419</h1><p>CSRF-токен недействителен.</p>', 419);

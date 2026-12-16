@@ -27,21 +27,18 @@ final class DashboardController extends Controller
             return $this->redirect('/login');
         }
 
-        return $request->isPost()
-            ? $this->logoutOthers($request, $session, $user)
-            : $this->show($session, $user);
+        if (!$request->isPost()) {
+            return $this->show($session, $user);
+        }
+
+        return $request->input('action') === 'logout_session'
+            ? $this->logoutSession($request, $session, $user)
+            : $this->logoutOthers($request, $session, $user);
     }
 
     private function show(Session $session, User $user): Response
     {
         [$flashes, $session] = $this->flashes($session);
-
-        $rows = Connection::capsule()->table('sessions')
-            ->where('user_id', $session->userId)
-            ->where('expires_at', '>', time())
-            ->orderByDesc('last_activity_at')
-            ->get()
-            ->all();
 
         $body = View::nav($user->displayName(), SessionManager::csrfToken($session)) . '<h1>Личный кабинет</h1>';
 
@@ -52,31 +49,87 @@ final class DashboardController extends Controller
         $body .= '<dl>'
             . '<dt>Имя</dt><dd>' . $this->h($user->displayName()) . '</dd>'
             . '<dt>Email</dt><dd>' . $this->h((string) $user->email) . '</dd>'
-            . '<dt>Драйвер сессий</dt><dd>' . $this->h($this->sessions()->driver()->name()) . '</dd>'
-            . '<dt>Текущая сессия</dt><dd>' . $this->h(substr($session->id, 0, 10)) . '… , истекает '
-            . $this->h($session->expiresAtDate()->format('Y-m-d H:i')) . ' (TTL '
-            . $this->h((string) $this->sessions()->lifetime()) . ' c)</dd>'
-            . '</dl>'
-            . '<h2>Активные сессии (' . count($rows) . ')</h2>'
-            . '<table><tr><th>id</th><th>ip</th><th>user-agent</th><th>создана</th><th>активность</th></tr>';
+            . '<dt>Валюта</dt><dd>' . $this->h((string) $user->balance) . '</dd>'
+            . '</dl>';
 
-        foreach ($rows as $row) {
-            $body .= '<tr><td>' . $this->h(substr((string) $row->id, 0, 10)) . '…'
-                . ($row->id === $session->id ? ' <b>(текущая)</b>' : '') . '</td>'
-                . '<td>' . $this->h((string) ($row->ip_address ?? '')) . '</td>'
-                . '<td>' . $this->h(mb_substr((string) ($row->user_agent ?? ''), 0, 60)) . '</td>'
-                . '<td>' . $this->h(date('Y-m-d H:i', (int) $row->created_at)) . '</td>'
-                . '<td>' . $this->h(date('Y-m-d H:i', (int) $row->last_activity_at)) . '</td></tr>';
-        }
-
-        $body .= '</table>'
-            . '<form method="post" action="/dashboard">'
-            . '<input type="hidden" name="action" value="logout_others">'
-            . '<input type="hidden" name="_csrf" value="' . $this->h(SessionManager::csrfToken($session)) . '">'
-            . '<input type="submit" value="Закрыть сессии на других устройствах">'
-            . '</form>';
+        $body .= $this->sessionsSection($session);
 
         return $this->attachSession($this->view(View::page('Кабинет', $body)), $session);
+    }
+
+    private function sessionsSection(Session $session): string
+    {
+        $csrf = SessionManager::csrfToken($session);
+
+        $rows = Connection::capsule()->table('sessions')
+            ->where('user_id', $session->userId)
+            ->where('expires_at', '>', time())
+            ->orderByDesc('last_activity_at')
+            ->get()
+            ->all();
+
+        $body = '<h2>Активные сессии</h2>';
+
+        if ($rows === []) {
+            return $body . '<p>Активных сессий нет.</p>';
+        }
+
+        $body .= '<table><tr><th>Устройство</th><th>IP</th><th>Создана</th><th>Активность</th><th></th></tr>';
+
+        foreach ($rows as $row) {
+            $rowId = (string) $row->id;
+            $isCurrent = $rowId === $session->id;
+            $agent = trim((string) ($row->user_agent ?? ''));
+            $agent = $agent !== '' ? mb_substr($agent, 0, 70) : 'неизвестно';
+
+            $body .= '<tr><td>' . $this->h($agent) . ($isCurrent ? ' <b>(текущая)</b>' : '') . '</td>'
+                . '<td>' . $this->h((string) ($row->ip_address ?? '—')) . '</td>'
+                . '<td>' . $this->h(date('Y-m-d H:i', (int) $row->created_at)) . '</td>'
+                . '<td>' . $this->h(date('Y-m-d H:i', (int) $row->last_activity_at)) . '</td>'
+                . '<td>';
+
+            if (!$isCurrent) {
+                $body .= '<form method="post" action="/dashboard">'
+                    . '<input type="hidden" name="action" value="logout_session">'
+                    . '<input type="hidden" name="session_id" value="' . $this->h($rowId) . '">'
+                    . '<input type="hidden" name="_csrf" value="' . $this->h($csrf) . '">'
+                    . '<input type="submit" value="Закрыть">'
+                    . '</form>';
+            }
+
+            $body .= '</td></tr>';
+        }
+
+        $body .= '</table>';
+
+        if (count($rows) > 1) {
+            $body .= '<form method="post" action="/dashboard">'
+                . '<input type="hidden" name="action" value="logout_others">'
+                . '<input type="hidden" name="_csrf" value="' . $this->h($csrf) . '">'
+                . '<input type="submit" value="Закрыть сессии на других устройствах">'
+                . '</form>';
+        }
+
+        return $body;
+    }
+
+    private function logoutSession(Request $request, Session $session, User $user): Response
+    {
+        if (!SessionManager::csrfValid($session, $request->input('_csrf'))) {
+            return $this->error(419, 'Форма устарела, обновите страницу.');
+        }
+
+        $sessionId = $request->input('session_id');
+
+        Connection::capsule()->table('sessions')
+            ->where('user_id', $session->userId)
+            ->where('id', '!=', $session->id)
+            ->where('id', $sessionId)
+            ->delete();
+
+        $session = $session->flash('success', 'Сессия закрыта.');
+
+        return $this->attachSession(Response::redirect('/dashboard'), $session);
     }
 
     private function logoutOthers(Request $request, Session $session, User $user): Response

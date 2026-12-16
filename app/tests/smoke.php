@@ -76,17 +76,29 @@ $dispatch = static function (
 
 $json = static fn (App\Http\Response $response): array => (array) json_decode($response->content, true);
 
-// 1. Публичные страницы и 404/405. /api/status честно отвечает 503 без
-//    рабочей БД, поэтому допускаем оба кода — это его штатное поведение.
-$publicStatus = ['/api/status' => [200, 503]];
-
-foreach (['/', '/about', '/cron/status', '/api/status', '/api/cron'] as $path) {
+// 1. Публичные страницы.
+foreach (['/weather'] as $path) {
     $jar = [];
     $response = $dispatch('GET', $path, [], $jar);
-    $allowed = $publicStatus[$path] ?? [200];
 
-    if (!in_array($response->status, $allowed, true)) {
-        $fail(sprintf('GET %s: ожидался %s, получен %d', $path, implode(' или ', $allowed), $response->status));
+    if ($response->status !== 200) {
+        $fail(sprintf('GET %s: ожидался 200, получен %d', $path, $response->status));
+    }
+}
+
+// Главная (доски) без входа ведёт на страницу входа.
+$jar = [];
+if ($dispatch('GET', '/', [], $jar)->status !== 303) {
+    $fail('GET / без входа должен редиректить на /login');
+}
+
+// Служебные страницы без сессии — 404.
+foreach (['/about', '/cron/status'] as $path) {
+    $jar = [];
+    $response = $dispatch('GET', $path, [], $jar);
+
+    if ($response->status !== 404) {
+        $fail(sprintf('GET %s без входа: ожидался 404, получен %d', $path, $response->status));
     }
 }
 
@@ -99,7 +111,7 @@ try {
 
 try {
     $jar = [];
-    $dispatch('DELETE', '/api/status', [], $jar);
+    $dispatch('DELETE', '/api/me', [], $jar);
     $fail('Для недопустимого метода ожидался MethodNotAllowedException');
 } catch (MethodNotAllowedException) {
 }
@@ -112,7 +124,7 @@ foreach (['/dashboard', '/boards'] as $path) {
     }
 }
 
-foreach (['/api/boards', '/api/sessions', '/api/me'] as $path) {
+foreach (['/api/boards', '/api/sessions', '/api/me', '/api/bets'] as $path) {
     if ($dispatch('GET', $path, [], $jar)->status !== 401) {
         $fail("GET {$path} без входа должен отвечать 401");
     }
@@ -124,7 +136,7 @@ if (!is_array(Config::get('cron.factories', []))) {
 }
 
 $jobNames = array_column($container->get(CronScheduler::class)->describe(), 'name');
-foreach (['sessions.gc', 'cron.history_prune', 'app.health_probe', 'demo.heartbeat'] as $job) {
+foreach (['sessions.gc', 'cron.history_prune', 'app.health_probe', 'demo.heartbeat', 'weather.bets'] as $job) {
     if (!in_array($job, $jobNames, true)) {
         $fail("В расписании нет задачи {$job}");
     }

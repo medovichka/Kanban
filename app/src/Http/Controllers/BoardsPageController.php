@@ -21,7 +21,7 @@ final class BoardsPageController extends Controller
         $user = $this->user();
 
         if ($session === null || $user === null) {
-            return $this->redirect('/login?next=%2Fboards');
+            return $this->redirect('/login?next=%2F');
         }
 
         $csrf = SessionManager::csrfToken($session);

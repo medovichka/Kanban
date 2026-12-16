@@ -73,7 +73,7 @@ final class LoginRequest extends AbstractRequest
         $next = self::sanitizeNext($this->request->input('next'));
 
         if ($result->success && $result->session !== null) {
-            return (new RedirectResponse($next !== '' ? $next : '/dashboard'))->withSession($result->session);
+            return (new RedirectResponse($next !== '' ? $next : '/'))->withSession($result->session);
         }
 
         $redirectTo = $next !== '' ? '/login?next=' . rawurlencode($next) : '/login';

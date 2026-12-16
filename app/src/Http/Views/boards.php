@@ -9,7 +9,6 @@ $h = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, '
     <div class="boards__bar">
         <div>
             <h1>Доски</h1>
-            <p>Личные доски и колонки. Изменения сохраняются через API.</p>
         </div>
         <button type="button" data-create-board>Новая доска</button>
     </div>
@@ -51,6 +50,7 @@ $h = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, '
     <noscript>
         <p class="notice">Для работы с досками нужен JavaScript.</p>
     </noscript>
+
 </main>
 
 <dialog data-board-dialog aria-labelledby="board-dialog-title">
@@ -83,6 +83,25 @@ $h = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, '
     </form>
 </dialog>
 
+<dialog data-card-dialog aria-labelledby="card-dialog-title">
+    <form method="dialog" data-card-form>
+        <h3 id="card-dialog-title" data-card-dialog-title>Новая карточка</h3>
+        <label class="field" for="card-title-input">
+            <span>Название</span>
+            <input id="card-title-input" type="text" name="title" required maxlength="200" autocomplete="off" autofocus aria-describedby="card-error">
+        </label>
+        <label class="field" for="card-description-input">
+            <span>Описание</span>
+            <textarea id="card-description-input" name="description" rows="3" maxlength="5000"></textarea>
+        </label>
+        <p class="form-error" id="card-error" data-card-error role="alert" hidden></p>
+        <menu class="dialog__actions">
+            <button type="submit" value="cancel" formnovalidate>Отмена</button>
+            <button type="submit">Сохранить</button>
+        </menu>
+    </form>
+</dialog>
+
 <dialog data-confirm-dialog aria-labelledby="confirm-title" aria-describedby="confirm-text">
     <form method="dialog">
         <h3 id="confirm-title" data-confirm-title>Подтвердите действие</h3>
@@ -98,7 +117,7 @@ $h = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, '
     <li class="board-list__item">
         <button type="button" class="board-list__button">
             <span data-title></span>
-            (<span data-count></span>)
+            <span data-count></span>
         </button>
     </li>
 </template>
@@ -114,5 +133,23 @@ $h = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, '
                 <button type="button" data-delete-column aria-label="Удалить колонку">×</button>
             </div>
         </header>
+        <ul class="column__cards" data-cards></ul>
+        <p class="column__empty" data-cards-empty hidden>Карточек пока нет.</p>
+        <button type="button" class="column__add" data-create-card>+ Карточка</button>
     </article>
+</template>
+
+<template data-card-item-template>
+    <li class="card">
+        <div class="card__head">
+            <h4 class="card__title" data-title></h4>
+            <div class="card__actions">
+                <button type="button" data-move-card="left" aria-label="Перенести карточку в предыдущую колонку">←</button>
+                <button type="button" data-move-card="right" aria-label="Перенести карточку в следующую колонку">→</button>
+                <button type="button" data-edit-card aria-label="Редактировать карточку">✎</button>
+                <button type="button" data-delete-card aria-label="Удалить карточку">×</button>
+            </div>
+        </div>
+        <p class="card__desc" data-description></p>
+    </li>
 </template>
